@@ -1,14 +1,8 @@
 //========= Copyright Valve Corporation, All rights reserved. ============//
 //
-// Purpose: 
+// Purpose: Crowbar. Levye mod: right click throws it, it sticks where it
+//          lands, right click (or reload) pulls it back to the hand.
 //
-// $Workfile:     $
-// $Date:         $
-//
-//-----------------------------------------------------------------------------
-// $Log: $
-//
-// $NoKeywords: $
 //=============================================================================//
 
 #ifndef HL2MP_WEAPON_CROWBAR_H
@@ -33,7 +27,7 @@ class CWeaponCrowbar : public CBaseHL2MPBludgeonWeapon
 public:
 	DECLARE_CLASS( CWeaponCrowbar, CBaseHL2MPBludgeonWeapon );
 
-	DECLARE_NETWORKCLASS(); 
+	DECLARE_NETWORKCLASS();
 	DECLARE_PREDICTABLE();
 
 #ifndef CLIENT_DLL
@@ -42,6 +36,8 @@ public:
 
 	CWeaponCrowbar();
 
+	virtual void	Precache( void );
+
 	float		GetRange( void );
 	float		GetFireRate( void );
 
@@ -49,22 +45,41 @@ public:
 	float		GetDamageForActivity( Activity hitActivity );
 	void		SecondaryAttack( void )	{	return;	}
 
+	virtual void	ItemPostFrame( void );
+	virtual bool	Deploy( void );
+	virtual bool	Holster( CBaseCombatWeapon *pSwitchingTo = NULL );
+
 	void		Drop( const Vector &vecVelocity );
 
+	// Levye: true from the start of the throw until the crowbar is back in the hand.
+	bool		IsThrown( void ) const { return m_bThrown; }
 
 	// Animation event
 #ifndef CLIENT_DLL
 	virtual void Operator_HandleAnimEvent( animevent_t *pEvent, CBaseCombatCharacter *pOperator );
 	void HandleAnimEventMeleeHit( animevent_t *pEvent, CBaseCombatCharacter *pOperator );
 	int WeaponMeleeAttack1Condition( float flDot, float flDist );
+
+	virtual void	UpdateOnRemove( void );
+
+	// Called by the flying crowbar when it reaches the hand again.
+	void		OnLevyeCaught( void );
 #endif
 
 	CWeaponCrowbar( const CWeaponCrowbar & );
 
 private:
-		
+	void		StartThrow( void );
+	void		ReleaseThrow( void );
+	void		StartRecall( void );
+
+	CNetworkVar( bool,	m_bThrown );
+	CNetworkVar( float,	m_flReleaseTime );	// > 0 while the throw swing is winding up
+
+#ifndef CLIENT_DLL
+	EHANDLE		m_hProjectile;
+#endif
 };
 
 
 #endif // HL2MP_WEAPON_CROWBAR_H
-
