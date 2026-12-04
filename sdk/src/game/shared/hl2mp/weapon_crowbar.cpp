@@ -196,7 +196,8 @@ void CLevyeProjectile::FlyTouch( CBaseEntity *pOther )
 	if ( pOther == GetOwnerEntity() )
 		return;
 
-	trace_t tr = CBaseEntity::GetTouchTrace();
+	trace_t tr;
+	tr = CBaseEntity::GetTouchTrace();
 
 	Vector vecDir = GetAbsVelocity();
 	if ( VectorNormalize( vecDir ) < 1.0f )
