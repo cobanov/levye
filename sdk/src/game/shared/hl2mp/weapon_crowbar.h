@@ -3,7 +3,8 @@
 // Purpose: Crowbar. Levye mod: right click throws it, it sticks where it
 //          lands, right click (or reload) pulls it back to the hand.
 //          While it is stuck, left click pulls the player to it (Sekiro);
-//          on a wall the player hangs from it until jump or duck.
+//          on a wall the player hangs from it until jump or duck. Middle
+//          click opens a portal there (levye_portal.h) and calls it back.
 //
 //=============================================================================//
 
@@ -91,6 +92,7 @@ public:
 	void		StartThrow( void );
 	void		StartRecall( void );
 	void		StartPull( void );
+	void		OpenPortal( void );		// middle click: a portal where it is stuck, then recall
 
 private:
 	void		ReleaseThrow( void );
@@ -114,6 +116,8 @@ private:
 
 #ifndef CLIENT_DLL
 	EHANDLE		m_hProjectile;
+	EHANDLE		m_hPortals[2];		// blue, orange (levye_portal)
+	int			m_iNextPortal;		// the color the next one opens in
 #endif
 };
 

@@ -22,6 +22,7 @@
 #include "gamestats.h"
 #include "ammodef.h"
 #include "NextBot.h"
+#include "hl2mp/levye_portal.h"
 
 #include "engine/IEngineSound.h"
 #include "SoundEmitterSystem/isoundemittersystembase.h"
@@ -611,6 +612,15 @@ void CHL2MP_Player::PostThink( void )
 	QAngle angles = GetLocalAngles();
 	angles[PITCH] = 0;
 	SetLocalAngles( angles );
+
+	// Levye: stepped, jumped or fell into a portal during this command.
+	LevyePortal_PlayerPostThink( this );
+}
+
+void CHL2MP_Player::SetupVisibility( CBaseEntity *pViewEntity, unsigned char *pvs, int pvssize )
+{
+	BaseClass::SetupVisibility( pViewEntity, pvs, pvssize );
+	LevyePortal_AddToPVS();
 }
 
 void CHL2MP_Player::PlayerDeathThink()

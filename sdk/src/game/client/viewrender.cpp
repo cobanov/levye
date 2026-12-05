@@ -77,6 +77,11 @@
 #include "c_point_camera.h"
 #endif // USE_MONITORS
 
+#ifdef HL2MP
+// Levye: renders the view through each portal (hl2mp/levye_portal.cpp).
+void LevyePortal_DrawToTextures( CViewRender *pViewRender, const CViewSetup &mainView );
+#endif
+
 // Projective textures
 #include "C_Env_Projected_Texture.h"
 
@@ -3237,10 +3242,36 @@ bool CViewRender::DrawOneMonitor( ITexture *pRenderTarget, int cameraNum, C_Poin
 	return true;
 }
 
+//-----------------------------------------------------------------------------
+// Levye: one portal's view, like a monitor but with the wall behind the exit cut away.
+//-----------------------------------------------------------------------------
+void CViewRender::DrawLevyePortalView( ITexture *pRenderTarget, const CViewSetup &view, ViewCustomVisibility_t *pCustomVisibility, const float *pClipPlane )
+{
+	Frustum frustum;
+	render->Push3DView( view, VIEW_CLEAR_DEPTH | VIEW_CLEAR_COLOR, pRenderTarget, (VPlane *)frustum );
+
+	CMatRenderContextPtr pRenderContext( materials );
+	pRenderContext->PushCustomClipPlane( pClipPlane );
+	pRenderContext.SafeRelease();
+
+	ViewDrawScene( false, SKYBOX_2DSKYBOX_VISIBLE, view, 0, VIEW_MONITOR, false, 0, pCustomVisibility );
+
+	pRenderContext.GetFrom( materials );
+	pRenderContext->PopCustomClipPlane();
+	pRenderContext.SafeRelease();
+
+	render->PopView( frustum );
+}
+
 void CViewRender::DrawMonitors( const CViewSetup &cameraView )
 {
 #ifdef PORTAL
 	g_pPortalRender->DrawPortalsToTextures( this, cameraView );
+#endif
+
+#ifdef HL2MP
+	// Levye: what each portal looks through to, before the monitors and the main view.
+	LevyePortal_DrawToTextures( this, cameraView );
 #endif
 
 #ifdef USE_MONITORS

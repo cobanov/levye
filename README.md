@@ -1,13 +1,15 @@
 # levye
 
 Half-Life 2 (Source SDK 2013, HL2MP) modu: levyeyi God of War'daki balta gibi fırlatıp geri çağırmak,
-Sekiro gibi kendini saplandığı yere çekmek. Sonraki adım: saplandığı yerde portal açmak.
+Sekiro gibi kendini saplandığı yere çekmek, saplandığı yerde portal açmak.
 
 ## Yapı
 
 - `sdk/`: Valve'ın [source-sdk-2013](https://github.com/ValveSoftware/source-sdk-2013) deposunda değiştirdiğimiz dosyalar, aynı yollarda. Taban commit `SDK_COMMIT`'te.
 - `scripts/sync.sh`: `sdk/`'yi choso'daki SDK klonuna (`C:\Users\cobanov\levye\sdk`) kopyalar.
-- `scripts/build.cmd`: choso'da VPC ile `game.sln` üretip Release x64 derler.
+- `scripts/build.cmd`: choso'da repo klonundan çalıştırılır; önce `sdk/`'yi SDK klonuna kopyalar, sonra her seferinde
+  VPC ile `game.sln` üretip Release x64 derler (VPC, değişmeyen proje betiklerini atladığı için yeni dosyalar görünmüyordu).
+  Oyun açıksa DLL'ler kilitli kalır ve derleme sonunda kopyalama düşer: önce oyunu kapat.
 
 Çalıştırmak için choso'da Steam'den **Source SDK Base 2013 Multiplayer** (ücretsiz, Araçlar) kurulu olmalı.
 
@@ -20,6 +22,13 @@ Sekiro gibi kendini saplandığı yere çekmek. Sonraki adım: saplandığı yer
   - Yerdeyse ya da alçaktaysa yanına varıp levyeyi alırsın.
   - Duvarda ya da tavandaysa ona asılı kalırsın. Space: levyeyi söküp baktığın yöne sıçra (tırmanmak için).
     Ctrl, sağ tık ya da R: levyeyle birlikte bırak, aşağı düş.
+- Levye saplıyken orta tık: saplandığı düz yüzeyde portal aç, levye ele döner. İlki mavi, sonraki turuncu;
+  üçüncüsü en eskisinin yerine geçer. Yüzey portala yetmiyorsa (kenar, eğim, cam, kapı, önünde tavan ya da eşya)
+  kuru bir tık ve kıvılcım: levye yerinde kalır. Yer bulmak için saplandığı noktanın çevresinde biraz kaydırır.
+  - Yürüyerek, zıplayarak ya da düşerek birine girersin, öbüründen çıkarsın; hız ve bakış portalla döner.
+  - Portalın içinden öbür tarafı görürsün.
+  - Duvardan girip yerdeki portaldan yavaş çıkarsan biraz yukarı fırlayıp baktığın yana adım atarsın,
+    yoksa geri düşüp döngüye girerdin.
 
 ## Konsol ayarları (sunucu)
 
@@ -29,17 +38,24 @@ model yönü için `levye_roll_offset`, `levye_stick_pitch`, `levye_stick_depth`
 Çekilme (istemciyle paylaşılan): `levye_pull_speed`, `levye_jump_off`.
 Efektler: `levye_fx 0` iz, parıltı ve ışık patlamalarını kapatır (atış turuncu, dönüş mavi).
 Ölçüm: `levye_hitch_ms 25` bu kadar ms'yi aşan kareleri ve atış anlarını konsola yazar.
+Portal: `levye_portal_debug 1` portal açılamayınca nedenini (hangi örnek, hangi kontrol) konsola yazar,
+`2` her karede giriş kararını da yazar (oyuncu komutlarında çalıştığı için RCON'a değil konsola düşer:
+`con_logfile` ile dosyaya al). İstemci: `levye_portal_view 0` içinden görüntüyü kapatır (düz renk),
+`levye_portal_light 0` portalların renkli ışığını kapatır.
 
 `sdk/game/mod_hl2mp/cfg/autoexec.cfg` her açılışta `cl_updaterate 66`, `cl_interp_ratio 1` kurar:
 varsayılan 20 güncelleme ve 100 ms ara değerlemeyle levye geç beliriyor ve kesik kesik dönüyordu.
+Orta tıkı da `+attack3`'e bağlar.
 
 ## Test komutları (sv_cheats 1)
 
 RCON'dan da çalışırlar (komutu veren oyuncu yoksa 1 numaralı oyuncuyu kullanırlar):
-`levye_test` (fırlat / geri çağır), `levye_pull` (saplı levyeye çekil), `levye_aim <pitch> <yaw> [x y z]`
-(çevir, ışınla), `levye_info` (oyuncu, levye ve çekilme durumu).
+`levye_test` (fırlat / geri çağır), `levye_pull` (saplı levyeye çekil), `levye_portal` (saplı levyenin yerinde
+portal aç), `levye_aim <pitch> <yaw> [x y z]` (çevir, ışınla), `levye_info` (oyuncu, levye, çekilme ve portallar).
+RCON'dan `+forward` / `-forward` da yürütür.
 
-choso'da: `scripts/choso/rcon.py` yerel RCON istemcisi; `levye-shot` görevi oyun penceresinin görüntüsünü
-`levye\shot.png`'ye alır; `levye-input` görevi `levye\input.txt`'deki adımları (rclick, lclick, key 0x20, sleep 500)
-gerçek girdi olarak oyuna gönderir; `levye-burst` aynı adımlardan sonra seri kare alır (`burst_00.png`..,
+choso'da: `scripts/choso/rcon.py` yerel RCON istemcisi (PATH'teki `python` bozuk bir uv yönlendiricisi, tam yolla çalıştır:
+`%LOCALAPPDATA%\Programs\Python\Python313\python.exe -I rcon.py ...`); `levye-shot` görevi oyun penceresinin görüntüsünü
+`levye\shot.png`'ye alır; `levye-input` görevi `levye\input.txt`'deki adımları (rclick, lclick, mclick, key 0x20,
+hold 0x57 800, sleep 500) gerçek girdi olarak oyuna gönderir; `levye-burst` aynı adımlardan sonra seri kare alır (`burst_00.png`..,
 sayı ve aralık `levye\burst.txt`'de).

@@ -1,6 +1,6 @@
 # Send real mouse/keyboard input to the game window (runs in the logged-in session via the levye-input task).
 # Reads levye\input.txt, one step per line:
-#   rclick | lclick | key <VK hex, e.g. 0x52> | sleep <ms>
+#   rclick | lclick | mclick | key <VK hex, e.g. 0x52> | hold <VK hex> <ms> | sleep <ms>
 Add-Type @"
 using System; using System.Runtime.InteropServices;
 public class LevyeInput {
@@ -26,6 +26,14 @@ foreach ($line in Get-Content "$env:USERPROFILE\levye\input.txt") {
   switch ($p[0]) {
     'rclick' { [LevyeInput]::mouse_event(0x08, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 60; [LevyeInput]::mouse_event(0x10, 0, 0, 0, [UIntPtr]::Zero) }
     'lclick' { [LevyeInput]::mouse_event(0x02, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 60; [LevyeInput]::mouse_event(0x04, 0, 0, 0, [UIntPtr]::Zero) }
+    'mclick' { [LevyeInput]::mouse_event(0x20, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 60; [LevyeInput]::mouse_event(0x40, 0, 0, 0, [UIntPtr]::Zero) }
+    'hold' {
+      # hold <VK hex> <ms>: keep a key down, e.g. hold 0x57 800 walks forward
+      $vk = [byte][Convert]::ToInt32($p[1], 16)
+      $sc = [byte][LevyeInput]::MapVirtualKey($vk, 0)
+      [LevyeInput]::keybd_event($vk, $sc, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds ([int]$p[2])
+      [LevyeInput]::keybd_event($vk, $sc, 2, [UIntPtr]::Zero)
+    }
     'key' {
       $vk = [byte][Convert]::ToInt32($p[1], 16)
       $sc = [byte][LevyeInput]::MapVirtualKey($vk, 0)

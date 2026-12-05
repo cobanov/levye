@@ -357,6 +357,10 @@ public:
 
 	void			SetupVis( const CViewSetup& view, unsigned int &visFlags, ViewCustomVisibility_t *pCustomVisibility = NULL );
 
+	// Levye: draws the scene from a portal's virtual camera into pRenderTarget, keeping
+	// only what is in front of pClipPlane (normal xyz, distance w).
+	void			DrawLevyePortalView( ITexture *pRenderTarget, const CViewSetup &view, ViewCustomVisibility_t *pCustomVisibility, const float *pClipPlane );
+
 
 	// Render functions
 	virtual	void	Render( vrect_t *rect );

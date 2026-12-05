@@ -57,6 +57,8 @@ public:
 	virtual void Spawn( void );
 	virtual void PostThink( void );
 	virtual void PreThink( void );
+	// Levye: also sees what is beyond the portals.
+	virtual void SetupVisibility( CBaseEntity *pViewEntity, unsigned char *pvs, int pvssize );
 	virtual void PlayerDeathThink( void );
 	virtual void SetAnimation( PLAYER_ANIM playerAnim );
 	virtual bool HandleCommand_JoinTeam( int team );

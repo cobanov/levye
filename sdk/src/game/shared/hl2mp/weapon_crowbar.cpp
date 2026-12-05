@@ -12,11 +12,15 @@
 //				hangs from it; jump kicks off (taking the crowbar along),
 //				duck or right click lets go.
 //
+//				Middle click while it is stuck opens a portal on that surface
+//				and calls it back: blue, then orange (levye_portal.cpp).
+//
 // $NoKeywords: $
 //=============================================================================//
 
 #include "cbase.h"
 #include "hl2mp/weapon_crowbar.h"
+#include "hl2mp/levye_portal.h"
 #include "weapon_hl2mpbasehlmpcombatweapon.h"
 #include "gamerules.h"
 #include "ammodef.h"
@@ -172,6 +176,10 @@ public:
 	// Where it is stuck and which way the surface faces (for the pull and portal steps).
 	const Vector &GetStickNormal( void ) const { return m_vecStickNormal; }
 
+	// The point and normal of the world surface it is stuck in, for a portal.
+	// False while it flies, or when it is stuck in something that moves.
+	bool	GetPortalSpot( Vector &vecHit, Vector &vecNormal );
+
 private:
 	void	StickTo( CBaseEntity *pOther, trace_t &tr );
 	void	CreateEffects( void );
@@ -243,6 +251,32 @@ void CLevyeProjectile::Precache( void )
 	PrecacheScriptSound( "Weapon_Crowbar.Single" );
 	PrecacheScriptSound( "Weapon_Crowbar.Melee_Hit" );
 	PrecacheScriptSound( "Weapon_Crowbar.Melee_HitWorld" );
+	PrecacheScriptSound( "Weapon_PhysCannon.DryFire" );
+}
+
+
+bool CLevyeProjectile::GetPortalSpot( Vector &vecHit, Vector &vecNormal )
+{
+	if ( m_eState != STATE_STUCK || GetMoveParent() || m_vecStickNormal == vec3_origin )
+		return false;
+
+	// The crowbar's origin is a few units out of the surface: find the surface itself.
+	trace_t tr;
+	UTIL_TraceLine( GetAbsOrigin() + m_vecStickNormal * 16.0f, GetAbsOrigin() - m_vecStickNormal * 32.0f,
+		MASK_SOLID_BRUSHONLY, this, COLLISION_GROUP_NONE, &tr );
+	if ( tr.startsolid || tr.fraction >= 1.0f || !tr.m_pEnt || !tr.m_pEnt->IsWorld() )
+	{
+		if ( levye_portal_debug.GetBool() )
+		{
+			Msg( "levye_portal: no surface behind the crowbar: startsolid %d frac %.2f ent %s\n",
+				tr.startsolid, tr.fraction, tr.m_pEnt ? tr.m_pEnt->GetClassname() : "-" );
+		}
+		return false;
+	}
+
+	vecHit = tr.endpos;
+	vecNormal = tr.plane.normal;
+	return true;
 }
 
 
@@ -815,6 +849,9 @@ CWeaponCrowbar::CWeaponCrowbar( void )
 	m_iPullState = LEVYE_PULL_NONE;
 	m_flPullDeadline = 0.0f;
 	m_flCatchTime = 0.0f;
+#ifndef CLIENT_DLL
+	m_iNextPortal = LEVYE_PORTAL_BLUE;
+#endif
 }
 
 void CWeaponCrowbar::Precache( void )
@@ -823,6 +860,7 @@ void CWeaponCrowbar::Precache( void )
 
 #ifndef CLIENT_DLL
 	UTIL_PrecacheOther( "levye_projectile" );
+	UTIL_PrecacheOther( "levye_portal" );
 #endif
 }
 
@@ -899,6 +937,10 @@ void CWeaponCrowbar::ItemPostFrame( void )
 		else if ( ( pOwner->m_afButtonPressed & IN_ATTACK ) && m_bAnchored )
 		{
 			StartPull();
+		}
+		else if ( ( pOwner->m_afButtonPressed & IN_ATTACK3 ) && m_bAnchored )
+		{
+			OpenPortal();
 		}
 		return;
 	}
@@ -988,6 +1030,62 @@ void CWeaponCrowbar::StartRecall( void )
 	{
 		pLevye->StartReturn();
 	}
+#endif
+}
+
+//-----------------------------------------------------------------------------
+// Levye: open a portal where the crowbar is stuck, then call it back
+//-----------------------------------------------------------------------------
+void CWeaponCrowbar::OpenPortal( void )
+{
+#ifndef CLIENT_DLL
+	CBasePlayer *pOwner = ToBasePlayer( GetOwner() );
+	CLevyeProjectile *pLevye = static_cast<CLevyeProjectile *>( m_hProjectile.Get() );
+	if ( pOwner == NULL || pLevye == NULL || !m_bAnchored )
+		return;
+
+	int nColor = m_iNextPortal;
+	CLevyePortal *pOther = static_cast<CLevyePortal *>( m_hPortals[ !nColor ].Get() );
+
+	// Floor and ceiling portals point away from the thrower.
+	Vector vecUpHint = pLevye->GetAbsOrigin() - pOwner->GetAbsOrigin();
+	vecUpHint.z = 0.0f;
+	if ( vecUpHint.Length2D() < 16.0f )
+	{
+		pOwner->EyeVectors( &vecUpHint );
+		vecUpHint.z = 0.0f;
+	}
+
+	Vector vecHit, vecNormal, vecCenter;
+	QAngle angles;
+	if ( !pLevye->GetPortalSpot( vecHit, vecNormal ) ||
+		 !LevyePortal_FindPlacement( vecHit, vecNormal, vecUpHint, pOther, vecCenter, angles ) )
+	{
+		// No room for a portal here: a dry click and a few sparks, the crowbar stays.
+		pLevye->EmitSound( "Weapon_PhysCannon.DryFire" );
+		CDisablePredictionFiltering disabler;
+		g_pEffects->Sparks( pLevye->GetAbsOrigin() );
+		return;
+	}
+
+	// The third one replaces the older of the two, which is the same color.
+	CLevyePortal *pOld = static_cast<CLevyePortal *>( m_hPortals[ nColor ].Get() );
+	if ( pOld )
+	{
+		pOld->Fizzle();
+	}
+
+	CLevyePortal *pPortal = CLevyePortal::Create( pOwner, nColor, vecCenter, angles );
+	m_hPortals[ nColor ] = pPortal;
+	if ( pPortal && pOther )
+	{
+		pPortal->SetLinked( pOther );
+		pOther->SetLinked( pPortal );
+	}
+	m_iNextPortal = !nColor;
+
+	// Its job there is done: back to the hand.
+	StartRecall();
 #endif
 }
 
@@ -1274,6 +1372,17 @@ void CWeaponCrowbar::UpdateOnRemove( void )
 		m_hProjectile = NULL;
 	}
 
+	// The portals go with the crowbar that opened them (on death, for one).
+	for ( int i = 0; i < ARRAYSIZE( m_hPortals ); i++ )
+	{
+		CLevyePortal *pPortal = static_cast<CLevyePortal *>( m_hPortals[i].Get() );
+		if ( pPortal )
+		{
+			pPortal->Fizzle();
+		}
+		m_hPortals[i] = NULL;
+	}
+
 	BaseClass::UpdateOnRemove();
 }
 
@@ -1315,6 +1424,19 @@ CON_COMMAND_F( levye_pull, "Saplanmis levyeye cekil (test icin)", FCVAR_CHEAT )
 	}
 
 	pCrowbar->StartPull();
+}
+
+CON_COMMAND_F( levye_portal, "Saplanmis levyenin yerinde portal ac (test icin)", FCVAR_CHEAT )
+{
+	CBasePlayer *pPlayer = LevyeTestPlayer();
+	CWeaponCrowbar *pCrowbar = pPlayer ? dynamic_cast<CWeaponCrowbar *>( pPlayer->GetActiveWeapon() ) : NULL;
+	if ( !pCrowbar || !pCrowbar->IsAnchored() )
+	{
+		Msg( "levye_portal: saplanmis levye yok\n" );
+		return;
+	}
+
+	pCrowbar->OpenPortal();
 }
 
 CON_COMMAND_F( levye_aim, "levye_aim <pitch> <yaw> [x y z]: oyuncuyu cevir, istenirse isinla", FCVAR_CHEAT )
@@ -1370,6 +1492,18 @@ CON_COMMAND( levye_info, "Oyuncunun ve ucan levyelerin durumu" )
 		Vector vecMins, vecMaxs;
 		modelinfo->GetModelBounds( pLevye->GetModel(), vecMins, vecMaxs );
 		Msg( "  model bounds (%.1f %.1f %.1f) - (%.1f %.1f %.1f)\n", vecMins.x, vecMins.y, vecMins.z, vecMaxs.x, vecMaxs.y, vecMaxs.z );
+	}
+
+	for ( int i = 0; i < CLevyePortal::GetPortalCount(); i++ )
+	{
+		CLevyePortal *pPortal = CLevyePortal::GetPortal( i );
+		Vector o = pPortal->GetAbsOrigin();
+		QAngle a = pPortal->GetAbsAngles();
+		Vector f;
+		pPortal->GetBasis( &f, NULL, NULL );
+		Msg( "levye_portal #%d %s origin (%.0f %.0f %.0f) angles (%.0f %.0f %.0f) normal (%.2f %.2f %.2f) linked #%d\n",
+			pPortal->entindex(), pPortal->GetColorIndex() == LEVYE_PORTAL_BLUE ? "mavi" : "turuncu",
+			o.x, o.y, o.z, a.x, a.y, a.z, f.x, f.y, f.z, pPortal->GetLinked() ? pPortal->GetLinked()->entindex() : -1 );
 	}
 }
 #endif
