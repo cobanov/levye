@@ -27,10 +27,15 @@
 
 #if defined( CLIENT_DLL )
 	#include "c_hl2mp_player.h"
+	#include "prediction.h"
 #else
 	#include "hl2mp_player.h"
 	#include "ai_basenpc.h"
 	#include "IEffects.h"
+	#include "Sprite.h"
+	#include "SpriteTrail.h"
+	#include "shake.h"
+	#include "ipredictionsystem.h"
 #endif
 
 
@@ -40,7 +45,9 @@
 #define	CROWBAR_RANGE	75.0f
 #define	CROWBAR_REFIRE	0.4f
 
-#define LEVYE_RELEASE_DELAY	0.12f	// from the start of the throw swing to letting go
+#define LEVYE_RELEASE_DELAY	0.1f	// from the start of the throw swing to letting go
+									// (not a whole number of ticks, so client and server
+									// cannot round the release onto different ticks)
 #define LEVYE_MODEL			"models/weapons/w_crowbar.mdl"
 #define LEVYE_HANG_DROP		70.0f	// player origin below the crowbar while hanging (eyes level with it)
 #define LEVYE_HANG_OFFSET	24.0f	// and this far out from the surface
@@ -49,6 +56,46 @@
 // The pull moves the player, which the client predicts, so these are replicated.
 ConVar levye_pull_speed( "levye_pull_speed", "1300", FCVAR_REPLICATED, "Levyeye cekilme hizi (birim/sn)" );
 ConVar levye_jump_off( "levye_jump_off", "400", FCVAR_REPLICATED, "Asiliyken ziplayinca yukari hiz" );
+
+// Frame time probe: set it on the server (replicated) and frames longer than this
+// many ms are printed to the console together with the throw/catch moments.
+ConVar levye_hitch_ms( "levye_hitch_ms", "0", FCVAR_REPLICATED, "Bu kadar ms'den uzun kareleri ve levye olaylarini konsola yaz (0: kapali)" );
+
+static void LevyeMark( const char *pszEvent )
+{
+	if ( levye_hitch_ms.GetFloat() > 0.0f )
+	{
+		Msg( "[levye] %s %s t=%.3f\n",
+#ifdef CLIENT_DLL
+			"cl",
+#else
+			"sv",
+#endif
+			pszEvent, Plat_FloatTime() );
+	}
+}
+
+#ifdef CLIENT_DLL
+class CLevyeHitchProbe : public CAutoGameSystemPerFrame
+{
+public:
+	CLevyeHitchProbe() : CAutoGameSystemPerFrame( "CLevyeHitchProbe" ) {}
+
+	virtual void Update( float frametime )
+	{
+		float flLimit = levye_hitch_ms.GetFloat();
+		if ( flLimit <= 0.0f )
+			return;
+
+		float flMs = gpGlobals->absoluteframetime * 1000.0f;
+		if ( flMs > flLimit )
+		{
+			Msg( "[levye] kare %.1f ms t=%.3f\n", flMs, Plat_FloatTime() );
+		}
+	}
+};
+static CLevyeHitchProbe s_LevyeHitchProbe;
+#endif
 
 
 #ifndef CLIENT_DLL
@@ -68,6 +115,26 @@ ConVar levye_roll_offset( "levye_roll_offset", "0", FCVAR_NONE, "Modelin uzun ek
 ConVar levye_stick_pitch( "levye_stick_pitch", "180", FCVAR_NONE, "Saplaninca eklenen pitch (180: kanca ucu duvarda, duz sap disarida)" );
 ConVar levye_stick_depth( "levye_stick_depth", "-8", FCVAR_NONE, "Saplaninca ucus yonunde ileri kaydirma (birim; -8 ile kancanin ~8 birimi gomulu)" );
 ConVar levye_rest_pitch( "levye_rest_pitch", "0", FCVAR_NONE, "Yere dusunce yatis pitch'i" );
+ConVar levye_fx( "levye_fx", "1", FCVAR_NONE, "Levye efektleri: iz, parilti, isik patlamalari (0: kapali)" );
+
+#define LEVYE_TRAIL_SPRITE	"sprites/laserbeam.vmt"
+#define LEVYE_GLOW_SPRITE	"sprites/light_glow02_add.vmt"
+
+// Outgoing is hot orange, returning is icy blue: you can tell at a glance which way it goes.
+static const color32 s_LevyeThrowColor	= { 255, 140, 40, 255 };
+static const color32 s_LevyeReturnColor	= { 90, 190, 255, 255 };
+
+// A short flash of light from a temp entity. Works from inside player
+// commands too, where the host would otherwise be filtered out.
+static void LevyeFlash( const Vector &vecPos, const color32 &color, float flRadius, float flTime )
+{
+	if ( !levye_fx.GetBool() )
+		return;
+
+	CDisablePredictionFiltering disabler;
+	CPVSFilter filter( vecPos );
+	te->DynamicLight( filter, 0.0f, &vecPos, color.r, color.g, color.b, 2, flRadius, flTime, flRadius / flTime );
+}
 
 
 //-----------------------------------------------------------------------------
@@ -100,12 +167,16 @@ public:
 
 	void	StartReturn( void );
 	State_t	GetState( void ) const { return m_eState; }
+	float	GetCatchTime( void ) const { return m_flReturnStartTime + m_flReturnDuration; }
 
 	// Where it is stuck and which way the surface faces (for the pull and portal steps).
 	const Vector &GetStickNormal( void ) const { return m_vecStickNormal; }
 
 private:
 	void	StickTo( CBaseEntity *pOther, trace_t &tr );
+	void	CreateEffects( void );
+	void	UpdateEffects( void );
+	void	RemoveEffects( void );
 	void	Deflect( void );
 	void	DamageAlongPath( const Vector &vecFrom, const Vector &vecTo );
 	Vector	GetCatchPoint( CBasePlayer *pPlayer );
@@ -122,6 +193,8 @@ private:
 	float					m_flReturnDuration;
 	float					m_flNextWhoosh;
 	CUtlVector<EHANDLE>		m_ReturnHits;
+	CHandle<CSpriteTrail>	m_hTrail;
+	CHandle<CSprite>		m_hGlow;
 };
 
 LINK_ENTITY_TO_CLASS( levye_projectile, CLevyeProjectile );
@@ -154,6 +227,9 @@ CLevyeProjectile *CLevyeProjectile::Create( const Vector &vecOrigin, const Vecto
 	// End over end, like a thrown axe.
 	pLevye->SetLocalAngularVelocity( QAngle( levye_spin.GetFloat(), 0, 0 ) );
 
+	pLevye->CreateEffects();
+	LevyeFlash( vecOrigin, s_LevyeThrowColor, 120.0f, 0.15f );
+
 	return pLevye;
 }
 
@@ -161,6 +237,8 @@ CLevyeProjectile *CLevyeProjectile::Create( const Vector &vecOrigin, const Vecto
 void CLevyeProjectile::Precache( void )
 {
 	PrecacheModel( LEVYE_MODEL );
+	PrecacheModel( LEVYE_TRAIL_SPRITE );
+	PrecacheModel( LEVYE_GLOW_SPRITE );
 
 	PrecacheScriptSound( "Weapon_Crowbar.Single" );
 	PrecacheScriptSound( "Weapon_Crowbar.Melee_Hit" );
@@ -170,6 +248,7 @@ void CLevyeProjectile::Precache( void )
 
 void CLevyeProjectile::Spawn( void )
 {
+	LevyeMark( "mermi" );
 	Precache();
 
 	SetModel( LEVYE_MODEL );
@@ -191,8 +270,89 @@ void CLevyeProjectile::Spawn( void )
 }
 
 
+void CLevyeProjectile::CreateEffects( void )
+{
+	if ( !levye_fx.GetBool() )
+		return;
+
+	// A streak behind it...
+	CSpriteTrail *pTrail = CSpriteTrail::SpriteTrailCreate( LEVYE_TRAIL_SPRITE, GetAbsOrigin(), false );
+	if ( pTrail )
+	{
+		pTrail->FollowEntity( this );
+		pTrail->SetTransparency( kRenderTransAdd, s_LevyeThrowColor.r, s_LevyeThrowColor.g, s_LevyeThrowColor.b, 200, kRenderFxNone );
+		pTrail->SetStartWidth( 5.0f );
+		pTrail->SetEndWidth( 0.5f );
+		pTrail->SetLifeTime( 0.15f );
+		pTrail->TurnOn();
+		m_hTrail = pTrail;
+	}
+
+	// ...and a glow on it, which also marks where it is stuck in dark corners.
+	CSprite *pGlow = CSprite::SpriteCreate( LEVYE_GLOW_SPRITE, GetAbsOrigin(), false );
+	if ( pGlow )
+	{
+		pGlow->FollowEntity( this );
+		pGlow->TurnOn();
+		m_hGlow = pGlow;
+	}
+
+	UpdateEffects();
+}
+
+void CLevyeProjectile::UpdateEffects( void )
+{
+	const color32 &color = ( m_eState == STATE_RETURNING ) ? s_LevyeReturnColor : s_LevyeThrowColor;
+
+	if ( m_hTrail )
+	{
+		m_hTrail->SetRenderColor( color.r, color.g, color.b );
+	}
+
+	if ( m_hGlow )
+	{
+		switch ( m_eState )
+		{
+		case STATE_FLYING:
+			m_hGlow->SetTransparency( kRenderTransAdd, color.r, color.g, color.b, 200, kRenderFxNone );
+			m_hGlow->SetScale( 0.35f );
+			break;
+
+		case STATE_FALLING:
+		case STATE_STUCK:
+			// A slow pulse where it waits to be called back.
+			m_hGlow->SetTransparency( kRenderTransAdd, color.r, color.g, color.b, 110, kRenderFxPulseSlow );
+			m_hGlow->SetScale( 0.25f );
+			break;
+
+		case STATE_RETURNING:
+			m_hGlow->SetTransparency( kRenderTransAdd, color.r, color.g, color.b, 230, kRenderFxNone );
+			m_hGlow->SetScale( 0.45f );
+			break;
+		}
+	}
+}
+
+void CLevyeProjectile::RemoveEffects( void )
+{
+	if ( m_hTrail )
+	{
+		UTIL_Remove( m_hTrail );
+		m_hTrail = NULL;
+	}
+
+	if ( m_hGlow )
+	{
+		UTIL_Remove( m_hGlow );
+		m_hGlow = NULL;
+	}
+}
+
+
 void CLevyeProjectile::UpdateOnRemove( void )
 {
+	RemoveEffects();
+
 	if ( m_hWeapon )
 	{
 		m_hWeapon->ClearAnchor( this );
@@ -303,6 +463,9 @@ void CLevyeProjectile::StickTo( CBaseEntity *pOther, trace_t &tr )
 		m_hWeapon->SetAnchor( GetAbsOrigin(), m_vecStickNormal );
 	}
 
+	UpdateEffects();
+	LevyeFlash( tr.endpos + tr.plane.normal * 4.0f, s_LevyeThrowColor, 160.0f, 0.25f );
+
 	EmitSound( "Weapon_Crowbar.Melee_HitWorld" );
 	UTIL_ImpactTrace( &tr, DMG_CLUB );
 
@@ -328,6 +491,8 @@ void CLevyeProjectile::Deflect( void )
 	vecVelocity.z = 200.0f;
 	SetAbsVelocity( vecVelocity );
 	SetLocalAngularVelocity( QAngle( -levye_spin.GetFloat() * 0.5f, 0, 0 ) );
+
+	UpdateEffects();
 }
 
 
@@ -371,6 +536,7 @@ void CLevyeProjectile::FlyThink( void )
 
 			m_vecStickNormal = Vector( 0, 0, 1 );
 			m_hWeapon->SetAnchor( GetAbsOrigin(), m_vecStickNormal );
+			UpdateEffects();
 		}
 	}
 	else if ( m_eState == STATE_STUCK && GetMoveParent() )
@@ -405,12 +571,24 @@ void CLevyeProjectile::StartReturn( void )
 		SetParent( NULL );
 	}
 
+	// Ripped out of the wall: a burst of sparks, dust and light.
+	if ( m_eState == STATE_STUCK && levye_fx.GetBool() && m_vecStickNormal != vec3_origin )
+	{
+		CDisablePredictionFiltering disabler;
+		g_pEffects->Sparks( GetAbsOrigin(), 2, 2, &m_vecStickNormal );
+		g_pEffects->Dust( GetAbsOrigin(), m_vecStickNormal, 12.0f, 40.0f );
+		EmitSound( "Weapon_Crowbar.Melee_HitWorld" );
+	}
+
 	m_eState = STATE_RETURNING;
 
 	if ( m_hWeapon )
 	{
 		m_hWeapon->ClearAnchor( this );
 	}
+
+	UpdateEffects();
+	LevyeFlash( GetAbsOrigin(), s_LevyeReturnColor, 180.0f, 0.3f );
 
 	SetTouch( NULL );
 	SetGroundEntity( NULL );
@@ -426,6 +604,12 @@ void CLevyeProjectile::StartReturn( void )
 	float flDist = VectorNormalize( vecToHand );
 	m_flReturnDuration = clamp( flDist / MAX( levye_return_speed.GetFloat(), 100.0f ), 0.25f, 1.6f );
 
+	// The weapon catches it at this time on both the client and the server.
+	if ( m_hWeapon )
+	{
+		m_hWeapon->SetCatchTime( GetCatchTime() );
+	}
+
 	// Bend the path out to the player's right and a little up, so it
 	// comes back in an arc instead of a straight line.
 	Vector vecRight;
@@ -436,6 +620,16 @@ void CLevyeProjectile::StartReturn( void )
 		vecSide = Vector( 0, 0, 1 );
 	}
 	m_vecReturnBend = vecSide * flDist * levye_return_curve.GetFloat() + Vector( 0, 0, flDist * 0.1f );
+
+	// Keep the arc in open space: in a corridor a full bend would send it
+	// through the wall, out of sight for most of the way back.
+	Vector vecMid = ( m_vecReturnStart + vecTarget ) * 0.5f;
+	trace_t trBend;
+	UTIL_TraceLine( vecMid, vecMid + m_vecReturnBend, MASK_SOLID_BRUSHONLY, this, COLLISION_GROUP_NONE, &trBend );
+	if ( trBend.fraction < 1.0f )
+	{
+		m_vecReturnBend *= MAX( trBend.fraction - 0.25f, 0.0f );
+	}
 
 	m_ReturnHits.RemoveAll();
 
@@ -464,12 +658,18 @@ void CLevyeProjectile::ReturnThink( void )
 	Vector vecTarget = GetCatchPoint( pOwner );
 	Vector vecCurrent = GetAbsOrigin();
 
-	if ( t >= 1.0f || ( vecTarget - vecCurrent ).LengthSqr() < 40.0f * 40.0f )
+	// The weapon catches it (and removes us) in its predicted ItemPostFrame.
+	// This is only the fallback for when that does not happen, like a holstered crowbar.
+	if ( gpGlobals->curtime >= GetCatchTime() + 0.2f )
 	{
-		pWeapon->OnLevyeCaught();
+		if ( pWeapon->IsThrown() )
+		{
+			pWeapon->OnLevyeCaught();
+		}
 		UTIL_Remove( this );
 		return;
 	}
+	t = MIN( t, 1.0f );
 
 	// Quadratic bezier from where it was to the (moving) hand, eased in so it
 	// starts slow and accelerates into the catch.
@@ -554,6 +754,7 @@ BEGIN_NETWORK_TABLE( CWeaponCrowbar, DT_WeaponCrowbar )
 	RecvPropVector( RECVINFO( m_vecAnchorNormal ) ),
 	RecvPropInt( RECVINFO( m_iPullState ) ),
 	RecvPropTime( RECVINFO( m_flPullDeadline ) ),
+	RecvPropTime( RECVINFO( m_flCatchTime ) ),
 #else
 	SendPropBool( SENDINFO( m_bThrown ) ),
 	SendPropTime( SENDINFO( m_flReleaseTime ) ),
@@ -562,6 +763,7 @@ BEGIN_NETWORK_TABLE( CWeaponCrowbar, DT_WeaponCrowbar )
 	SendPropVector( SENDINFO( m_vecAnchorNormal ), 0, SPROP_NORMAL ),
 	SendPropInt( SENDINFO( m_iPullState ), 2, SPROP_UNSIGNED ),
 	SendPropTime( SENDINFO( m_flPullDeadline ) ),
+	SendPropTime( SENDINFO( m_flCatchTime ) ),
 #endif
 END_NETWORK_TABLE()
 
@@ -569,9 +771,11 @@ END_NETWORK_TABLE()
 BEGIN_PREDICTION_DATA( CWeaponCrowbar )
 	DEFINE_PRED_FIELD( m_bThrown, FIELD_BOOLEAN, FTYPEDESC_INSENDTABLE ),
 	DEFINE_PRED_FIELD_TOL( m_flReleaseTime, FIELD_FLOAT, FTYPEDESC_INSENDTABLE, TD_MSECTOLERANCE ),
-	DEFINE_PRED_FIELD( m_bAnchored, FIELD_BOOLEAN, FTYPEDESC_INSENDTABLE ),
-	DEFINE_PRED_FIELD( m_vecAnchor, FIELD_VECTOR, FTYPEDESC_INSENDTABLE ),
-	DEFINE_PRED_FIELD( m_vecAnchorNormal, FIELD_VECTOR, FTYPEDESC_INSENDTABLE ),
+	// Set by the server when the crowbar sticks or starts back: not errors when they change.
+	DEFINE_PRED_FIELD( m_bAnchored, FIELD_BOOLEAN, FTYPEDESC_INSENDTABLE | FTYPEDESC_NOERRORCHECK ),
+	DEFINE_PRED_FIELD( m_vecAnchor, FIELD_VECTOR, FTYPEDESC_INSENDTABLE | FTYPEDESC_NOERRORCHECK ),
+	DEFINE_PRED_FIELD( m_vecAnchorNormal, FIELD_VECTOR, FTYPEDESC_INSENDTABLE | FTYPEDESC_NOERRORCHECK ),
+	DEFINE_PRED_FIELD( m_flCatchTime, FIELD_FLOAT, FTYPEDESC_INSENDTABLE | FTYPEDESC_NOERRORCHECK ),
 	DEFINE_PRED_FIELD( m_iPullState, FIELD_INTEGER, FTYPEDESC_INSENDTABLE ),
 	DEFINE_PRED_FIELD_TOL( m_flPullDeadline, FIELD_FLOAT, FTYPEDESC_INSENDTABLE, TD_MSECTOLERANCE ),
 END_PREDICTION_DATA()
@@ -610,6 +814,7 @@ CWeaponCrowbar::CWeaponCrowbar( void )
 	m_vecAnchorNormal.Init();
 	m_iPullState = LEVYE_PULL_NONE;
 	m_flPullDeadline = 0.0f;
+	m_flCatchTime = 0.0f;
 }
 
 void CWeaponCrowbar::Precache( void )
@@ -670,6 +875,13 @@ void CWeaponCrowbar::ItemPostFrame( void )
 		return;
 	}
 
+	// Flying back: catch it on the tick the server said it arrives.
+	if ( m_bThrown && m_flCatchTime > 0.0f && gpGlobals->curtime >= m_flCatchTime )
+	{
+		DoCatch();
+		return;
+	}
+
 	// Flying to the crowbar or hanging from it.
 	if ( m_iPullState != LEVYE_PULL_NONE )
 	{
@@ -721,6 +933,13 @@ void CWeaponCrowbar::ReleaseThrow( void )
 {
 	m_flReleaseTime = 0.0f;
 	SetWeaponVisible( false );
+
+#ifdef CLIENT_DLL
+	if ( prediction->IsFirstTimePredicted() )
+#endif
+	{
+		LevyeMark( "birakti" );
+	}
 
 #ifndef CLIENT_DLL
 	CBasePlayer *pOwner = ToBasePlayer( GetOwner() );
@@ -828,20 +1047,54 @@ void CWeaponCrowbar::EndPull( void )
 
 void CWeaponCrowbar::CatchFromPull( void )
 {
+	DoCatch();
+}
+
+//-----------------------------------------------------------------------------
+// Back in the hand. Runs on the client and the server on the same tick, so
+// the view punch, the draw animation and m_bThrown are predicted, not snapped.
+//-----------------------------------------------------------------------------
+void CWeaponCrowbar::DoCatch( void )
+{
+	m_bThrown = false;
+	m_flReleaseTime = 0.0f;
+	m_bAnchored = false;
+	m_flCatchTime = 0.0f;
 	EndPull();
 
-#ifdef CLIENT_DLL
-	m_bThrown = false;
-	m_bAnchored = false;
-#else
+	CBasePlayer *pOwner = ToBasePlayer( GetOwner() );
+
+#ifndef CLIENT_DLL
 	CBaseEntity *pLevye = m_hProjectile.Get();
 	m_hProjectile = NULL;
 	if ( pLevye )
 	{
 		UTIL_Remove( pLevye );
 	}
-	OnLevyeCaught();
+
+	if ( pOwner && levye_fx.GetBool() )
+	{
+		// A cold flash in the hand and a faint blue tint on the screen.
+		Vector vecForward;
+		pOwner->EyeVectors( &vecForward );
+		LevyeFlash( pOwner->Weapon_ShootPosition() + vecForward * 16.0f, s_LevyeReturnColor, 140.0f, 0.25f );
+
+		color32 tint = s_LevyeReturnColor;
+		tint.a = 18;
+		UTIL_ScreenFade( pOwner, tint, 0.15f, 0.0f, FFADE_IN );
+	}
 #endif
+
+	if ( pOwner && pOwner->GetActiveWeapon() == this )
+	{
+		SetWeaponVisible( true );
+		SendWeaponAnim( ACT_VM_DRAW );
+		pOwner->ViewPunch( QAngle( 2.0f, -1.5f, 0.0f ) );
+		WeaponSound( MELEE_HIT_WORLD );
+	}
+
+	m_flNextPrimaryAttack = gpGlobals->curtime + 0.3f;
+	m_flNextSecondaryAttack = gpGlobals->curtime + 0.3f;
 }
 
 void CWeaponCrowbar::PullThink( CBasePlayer *pOwner )
@@ -993,23 +1246,8 @@ bool CWeaponCrowbar::Holster( CBaseCombatWeapon *pSwitchingTo )
 #ifndef CLIENT_DLL
 void CWeaponCrowbar::OnLevyeCaught( void )
 {
-	m_hProjectile = NULL;
-	m_bThrown = false;
-	m_flReleaseTime = 0.0f;
-	m_bAnchored = false;
-	EndPull();
-
-	CBasePlayer *pOwner = ToBasePlayer( GetOwner() );
-	if ( pOwner && pOwner->GetActiveWeapon() == this )
-	{
-		SetWeaponVisible( true );
-		SendWeaponAnim( ACT_VM_DRAW );
-		pOwner->ViewPunch( QAngle( 2.0f, -1.5f, 0.0f ) );
-		EmitSound( "Weapon_Crowbar.Melee_HitWorld" );
-	}
-
-	m_flNextPrimaryAttack = gpGlobals->curtime + 0.3f;
-	m_flNextSecondaryAttack = gpGlobals->curtime + 0.3f;
+	// Server-only fallback (projectile lost, crowbar holstered): not predicted.
+	DoCatch();
 }
 
 void CWeaponCrowbar::SetAnchor( const Vector &vecPos, const Vector &vecNormal )

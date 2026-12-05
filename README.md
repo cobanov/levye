@@ -27,6 +27,11 @@ Sekiro gibi kendini saplandığı yere çekmek. Sonraki adım: saplandığı yer
 `levye_return_damage`, `levye_return_speed`, `levye_return_curve`, `levye_spin`,
 model yönü için `levye_roll_offset`, `levye_stick_pitch`, `levye_stick_depth`, `levye_rest_pitch`.
 Çekilme (istemciyle paylaşılan): `levye_pull_speed`, `levye_jump_off`.
+Efektler: `levye_fx 0` iz, parıltı ve ışık patlamalarını kapatır (atış turuncu, dönüş mavi).
+Ölçüm: `levye_hitch_ms 25` bu kadar ms'yi aşan kareleri ve atış anlarını konsola yazar.
+
+`sdk/game/mod_hl2mp/cfg/autoexec.cfg` her açılışta `cl_updaterate 66`, `cl_interp_ratio 1` kurar:
+varsayılan 20 güncelleme ve 100 ms ara değerlemeyle levye geç beliriyor ve kesik kesik dönüyordu.
 
 ## Test komutları (sv_cheats 1)
 
@@ -36,4 +41,5 @@ RCON'dan da çalışırlar (komutu veren oyuncu yoksa 1 numaralı oyuncuyu kulla
 
 choso'da: `scripts/choso/rcon.py` yerel RCON istemcisi; `levye-shot` görevi oyun penceresinin görüntüsünü
 `levye\shot.png`'ye alır; `levye-input` görevi `levye\input.txt`'deki adımları (rclick, lclick, key 0x20, sleep 500)
-gerçek girdi olarak oyuna gönderir.
+gerçek girdi olarak oyuna gönderir; `levye-burst` aynı adımlardan sonra seri kare alır (`burst_00.png`..,
+sayı ve aralık `levye\burst.txt`'de).

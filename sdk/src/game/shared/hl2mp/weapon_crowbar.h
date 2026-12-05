@@ -80,6 +80,9 @@ public:
 	// The thrown crowbar reports where it is stuck, so the client can predict the pull.
 	void		SetAnchor( const Vector &vecPos, const Vector &vecNormal );
 	void		ClearAnchor( CBaseEntity *pFrom );
+
+	// ...and when it will be back in the hand, so the client can predict the catch.
+	void		SetCatchTime( float flTime ) { m_flCatchTime = flTime; }
 #endif
 
 	CWeaponCrowbar( const CWeaponCrowbar & );
@@ -95,6 +98,7 @@ private:
 	void		PullThink( CBasePlayer *pOwner );
 	void		EndPull( void );
 	void		CatchFromPull( void );
+	void		DoCatch( void );
 	Vector		GetPullTarget( void ) const;
 	bool		AnchorIsFloor( void ) const { return m_vecAnchorNormal.Get().z > 0.7f; }
 
@@ -106,6 +110,7 @@ private:
 	CNetworkVector( m_vecAnchorNormal );
 	CNetworkVar( int,	m_iPullState );
 	CNetworkVar( float,	m_flPullDeadline );
+	CNetworkVar( float,	m_flCatchTime );		// > 0 while the crowbar is flying back
 
 #ifndef CLIENT_DLL
 	EHANDLE		m_hProjectile;
