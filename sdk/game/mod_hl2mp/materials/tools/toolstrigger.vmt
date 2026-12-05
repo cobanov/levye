@@ -1,0 +1,9 @@
+// Levye: trigger volumes; never drawn in game.
+"LightmappedGeneric"
+{
+	"$basetexture" "dev/dev_measuregeneric01"
+	"$translucent" 1
+	"$alpha" 0.4
+	"%compiletrigger" 1
+	"%compilenodraw" 1
+}

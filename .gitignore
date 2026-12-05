@@ -1,0 +1,7 @@
+# Map compile byproducts; the finished .bsp lives in sdk/game/mod_hl2mp/maps.
+maps/*.bsp
+maps/*.log
+maps/*.prt
+maps/*.lin
+maps/tools/*
+!maps/tools/gameinfo.txt

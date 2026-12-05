@@ -1,0 +1,7 @@
+// Levye: SDK Base 2013 MP ships no tool materials; vbsp only needs the compile flags.
+"LightmappedGeneric"
+{
+	"$basetexture" "dev/dev_measuregeneric01b"
+	"%compilenodraw" 1
+	"%compilenolight" 1
+}

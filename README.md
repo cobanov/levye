@@ -33,6 +33,24 @@ cephanesi kaldırılır (tabanca cephanesi, can ve zırh kalır).
   - Duvardan girip yerdeki portaldan yavaş çıkarsan biraz yukarı fırlayıp baktığın yana adım atarsın,
     yoksa geri düşüp döngüye girerdin.
 
+## Parkur haritası
+
+`changelevel levye_parkur`: bir çukurun üstünde, her biri bir hareketi isteyen istasyonlar. Girince ekrana ne
+yapacağın yazılır; çukura düşen, düştüğü istasyonun başına döner.
+
+1. Boşluk: 640 birimlik çukur, karşı platforma at ve çekil.
+2. Kule: 768 birimlik duvar. Yükseğe at, çekil, asıl; Space ile sıçra, havadayken üste at ve çekil.
+3. Sütunlar: farklı yükseklikte beş dar sütun; senden yüksek olanın yalnız yanı görünür, ona da kuledeki gibi tırman.
+4. Portal: çukurdan göğe kadar duvar. Yarığından levye geçer, sen geçemezsin (32 birim, çömelmek 36 ister):
+   levyeyi öbür yandaki duvara at, orta tık; sonra bu duvara at, orta tık, içine yürü.
+5. Bitiş: turuncu levha başa götürür.
+
+Harita `maps/levye_parkur.py` ile üretilir (yalnız eksenle hizalı kutular). Değiştirdikten sonra choso'da
+`scripts\build_map.cmd`: VMF'yi yazar, vbsp/vvis/vrad ile derler, .bsp'yi `sdk/game/mod_hl2mp/maps`'e ve oyuna koyar.
+Derleyiciler modun appid arama yollarını reddettiği için kendi `maps/tools/gameinfo.txt`'lerini kullanır;
+SDK Base 2013 MP araç malzemeleriyle (nodraw, sky, trigger) gelmediği için onlar `materials/tools`'ta.
+Harita oyunda açıkken .bsp değiştirilmez: önce başka haritaya geç.
+
 ## Konsol ayarları (sunucu)
 
 `levye_throw_speed`, `levye_throw_gravity`, `levye_throw_damage`, `levye_throw_force`,

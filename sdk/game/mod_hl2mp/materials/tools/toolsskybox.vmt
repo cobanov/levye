@@ -1,0 +1,7 @@
+// Levye: sky brushes; the engine draws the map's skybox there.
+"UnlitGeneric"
+{
+	"$basetexture" "dev/dev_measuregeneric01b"
+	"%compilesky" 1
+	"%noportal" 1
+}

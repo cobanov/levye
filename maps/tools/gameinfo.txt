@@ -1,0 +1,27 @@
+// Search paths for the map compilers (vbsp, vvis, vrad) only: they refuse the mod's
+// |appid_243750| paths ("Appid based mounting is not supported on non-engine DLL projects").
+// |all_source_engine_paths| is the Source SDK Base 2013 Multiplayer folder the tools run from.
+"GameInfo"
+{
+	game	"levye map tools"
+	type	multiplayer_only
+
+	FileSystem
+	{
+		SteamAppId	243750
+
+		SearchPaths
+		{
+			mod+mod_write+default_write_path	|gameinfo_path|.
+			game+mod		|gameinfo_path|../../sdk/game/mod_hl2mp
+
+			game			|all_source_engine_paths|hl2mp/hl2mp_pak.vpk
+			game			|all_source_engine_paths|hl2/hl2_textures.vpk
+			game			|all_source_engine_paths|hl2/hl2_misc.vpk
+			game			|all_source_engine_paths|hl2mp
+			game			|all_source_engine_paths|hl2
+			platform		|all_source_engine_paths|platform/platform_misc.vpk
+			platform		|all_source_engine_paths|platform
+		}
+	}
+}
