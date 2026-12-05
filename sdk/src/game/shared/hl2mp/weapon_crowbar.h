@@ -68,10 +68,12 @@ public:
 
 	CWeaponCrowbar( const CWeaponCrowbar & );
 
-private:
+	// Public so the levye_test console command can drive them without input.
 	void		StartThrow( void );
-	void		ReleaseThrow( void );
 	void		StartRecall( void );
+
+private:
+	void		ReleaseThrow( void );
 
 	CNetworkVar( bool,	m_bThrown );
 	CNetworkVar( float,	m_flReleaseTime );	// > 0 while the throw swing is winding up

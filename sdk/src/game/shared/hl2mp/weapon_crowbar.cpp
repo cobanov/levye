@@ -756,6 +756,79 @@ void CWeaponCrowbar::UpdateOnRemove( void )
 
 	BaseClass::UpdateOnRemove();
 }
+
+
+//-----------------------------------------------------------------------------
+// Test commands. They work from the server console and RCON, where there is
+// no command client, by falling back to player 1.
+//-----------------------------------------------------------------------------
+static CBasePlayer *LevyeTestPlayer( void )
+{
+	CBasePlayer *pPlayer = UTIL_GetCommandClient();
+	return pPlayer ? pPlayer : UTIL_PlayerByIndex( 1 );
+}
+
+CON_COMMAND_F( levye_test, "Levyeyi firlat; firlatilmissa geri cagir (test icin)", FCVAR_CHEAT )
+{
+	CBasePlayer *pPlayer = LevyeTestPlayer();
+	CWeaponCrowbar *pCrowbar = pPlayer ? dynamic_cast<CWeaponCrowbar *>( pPlayer->GetActiveWeapon() ) : NULL;
+	if ( !pCrowbar )
+	{
+		Msg( "levye_test: elde levye yok\n" );
+		return;
+	}
+
+	if ( pCrowbar->IsThrown() )
+		pCrowbar->StartRecall();
+	else
+		pCrowbar->StartThrow();
+}
+
+CON_COMMAND_F( levye_aim, "levye_aim <pitch> <yaw> [x y z]: oyuncuyu cevir, istenirse isinla", FCVAR_CHEAT )
+{
+	CBasePlayer *pPlayer = LevyeTestPlayer();
+	if ( !pPlayer || args.ArgC() < 3 )
+	{
+		Msg( "levye_aim <pitch> <yaw> [x y z]\n" );
+		return;
+	}
+
+	if ( args.ArgC() >= 6 )
+	{
+		Vector vecPos( atof( args[3] ), atof( args[4] ), atof( args[5] ) );
+		pPlayer->Teleport( &vecPos, NULL, &vec3_origin );
+	}
+
+	pPlayer->SnapEyeAngles( QAngle( atof( args[1] ), atof( args[2] ), 0 ) );
+}
+
+CON_COMMAND( levye_info, "Oyuncunun ve ucan levyelerin durumu" )
+{
+	CBasePlayer *pPlayer = LevyeTestPlayer();
+	if ( pPlayer )
+	{
+		Vector vecEye = pPlayer->EyePosition();
+		QAngle angEye = pPlayer->EyeAngles();
+		CBaseCombatWeapon *pWeapon = pPlayer->GetActiveWeapon();
+		CWeaponCrowbar *pCrowbar = dynamic_cast<CWeaponCrowbar *>( pWeapon );
+		Msg( "player eye (%.0f %.0f %.0f) ang (%.1f %.1f) weapon %s thrown %d\n",
+			vecEye.x, vecEye.y, vecEye.z, angEye.x, angEye.y,
+			pWeapon ? pWeapon->GetClassname() : "-", pCrowbar ? pCrowbar->IsThrown() : -1 );
+	}
+
+	static const char *s_States[] = { "FLYING", "FALLING", "STUCK", "RETURNING" };
+	CBaseEntity *pEnt = NULL;
+	while ( ( pEnt = gEntList.FindEntityByClassname( pEnt, "levye_projectile" ) ) != NULL )
+	{
+		CLevyeProjectile *pLevye = static_cast<CLevyeProjectile *>( pEnt );
+		Vector o = pLevye->GetAbsOrigin();
+		QAngle a = pLevye->GetAbsAngles();
+		Vector n = pLevye->GetStickNormal();
+		Msg( "levye_projectile #%d %s origin (%.0f %.0f %.0f) angles (%.0f %.0f %.0f) normal (%.2f %.2f %.2f) parent %s\n",
+			pLevye->entindex(), s_States[ pLevye->GetState() ], o.x, o.y, o.z, a.x, a.y, a.z, n.x, n.y, n.z,
+			pLevye->GetMoveParent() ? pLevye->GetMoveParent()->GetClassname() : "-" );
+	}
+}
 #endif
 
 

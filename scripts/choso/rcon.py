@@ -2,6 +2,7 @@
 """Run console commands on the running levye listen server over Source RCON (127.0.0.1:27015, choso only).
 
 Usage: python rcon.py "give weapon_crowbar" "use weapon_crowbar"
+An argument like sleep:0.1 waits that many seconds before the next command.
 The password is in sdk/game/mod_hl2mp/cfg/levye_local.cfg on choso, which is not in the repo.
 """
 import pathlib
@@ -9,6 +10,7 @@ import re
 import socket
 import struct
 import sys
+import time
 
 AUTH, EXEC = 3, 2
 
@@ -40,8 +42,11 @@ while True:
         break
 
 for n, command in enumerate(sys.argv[1:], start=10):
+    if command.startswith("sleep:"):
+        time.sleep(float(command[6:]))
+        continue
     sock.sendall(packet(n, EXEC, command))
-    sock.settimeout(1.5)
+    sock.settimeout(0.3)
     try:
         while True:
             _, _, text = read(sock)
