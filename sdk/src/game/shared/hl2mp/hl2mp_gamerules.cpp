@@ -169,6 +169,54 @@ static const char *s_PreserveEnts[] =
 	CVoiceGameMgrHelper g_VoiceGameMgrHelper;
 	IVoiceGameMgrHelper *g_pVoiceGameMgrHelper = &g_VoiceGameMgrHelper;
 
+	// Levye: the crowbar and the pistol are the only weapons. Players spawn with just
+	// those two, and every other weapon or its ammo placed in the map goes away.
+	ConVar levye_pistol_only( "levye_pistol_only", "1", FCVAR_GAMEDLL | FCVAR_NOTIFY,
+		"1: only the crowbar and the pistol (spawn loadout and map pickups). 0: stock HL2MP. Takes effect on the next spawn / map load." );
+
+	static bool LevyeIsBannedPickup( const char *pszClass )
+	{
+		if ( !levye_pistol_only.GetBool() )
+			return false;
+
+		if ( !Q_strnicmp( pszClass, "weapon_", 7 ) )
+			return Q_stricmp( pszClass, "weapon_crowbar" ) && Q_stricmp( pszClass, "weapon_pistol" );
+
+		// Pistol ammo stays; ammo for any other gun goes. Health and suit batteries stay.
+		static const char *s_PistolAmmo[] = { "item_ammo_pistol", "item_ammo_pistol_large", "item_box_srounds", "item_large_box_srounds" };
+		for ( int i = 0; i < ARRAYSIZE( s_PistolAmmo ); i++ )
+		{
+			if ( !Q_stricmp( pszClass, s_PistolAmmo[i] ) )
+				return false;
+		}
+
+		return Q_stristr( pszClass, "ammo" ) || Q_stristr( pszClass, "_box_" ) || Q_stristr( pszClass, "rounds" ) ||
+			!Q_stricmp( pszClass, "item_rpg_round" ) || !Q_stricmp( pszClass, "item_ar2_grenade" );
+	}
+
+	// Backstop, once a second: some map weapons never land (one 357 on dm_lockdown sits in a
+	// crate setup), so they never pass AddLevelDesignerPlacedObject. Weapons someone holds stay.
+	static void LevyeRemoveBannedPickups( void )
+	{
+		if ( !levye_pistol_only.GetBool() )
+			return;
+
+		static const char *s_Patterns[] = { "weapon_*", "item_*" };
+		for ( int i = 0; i < ARRAYSIZE( s_Patterns ); i++ )
+		{
+			CBaseEntity *pEnt = NULL;
+			while ( ( pEnt = gEntList.FindEntityByClassname( pEnt, s_Patterns[i] ) ) != NULL )
+			{
+				CBaseCombatWeapon *pWeapon = pEnt->MyCombatWeaponPointer();
+				if ( pWeapon && pWeapon->GetOwner() )
+					continue;
+
+				if ( LevyeIsBannedPickup( pEnt->GetClassname() ) )
+					UTIL_Remove( pEnt );
+			}
+		}
+	}
+
 #endif
 
 // NOTE: the indices here must match TEAM_TERRORIST, TEAM_CT, TEAM_SPECTATOR, etc.
@@ -351,6 +399,7 @@ void CHL2MPRules::Think( void )
 	{		
 		CheckAllPlayersReady();
 		CheckRestartGame();
+		LevyeRemoveBannedPickups();
 		m_tmNextPeriodicThink = gpGlobals->curtime + 1.0;
 	}
 
@@ -554,6 +603,14 @@ void CHL2MPRules::ManageObjectRelocation( void )
 //=========================================================
 void CHL2MPRules::AddLevelDesignerPlacedObject( CBaseEntity *pEntity )
 {
+	// Levye: every weapon and item the map places comes through here once it lands,
+	// and so does each respawn: drop the banned ones before they become pickups.
+	if ( LevyeIsBannedPickup( pEntity->GetClassname() ) )
+	{
+		UTIL_Remove( pEntity );
+		return;
+	}
+
 	if ( m_hRespawnableItemsAndWeapons.Find( pEntity ) == -1 )
 	{
 		m_hRespawnableItemsAndWeapons.AddToTail( pEntity );

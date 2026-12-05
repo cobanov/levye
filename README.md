@@ -15,6 +15,9 @@ Sekiro gibi kendini saplandığı yere çekmek, saplandığı yerde portal açma
 
 ## Kontroller
 
+Silah olarak yalnız levye ve tabanca var: oyuncu ikisiyle doğar, haritadaki öbür silahlar ve onların
+cephanesi kaldırılır (tabanca cephanesi, can ve zırh kalır).
+
 - Sol tık: normal levye vuruşu.
 - Sağ tık: levyeyi fırlat. Dönerek uçar, çarptığına hasar verir, kanca ucuyla duvara saplanır; canlıya çarparsa sekip yere düşer.
 - Levye dışarıdayken sağ tık ya da R: geri çağır. Yay çizerek döner, yolundakilere vurur, ele oturur.
@@ -36,6 +39,7 @@ Sekiro gibi kendini saplandığı yere çekmek, saplandığı yerde portal açma
 `levye_return_damage`, `levye_return_speed`, `levye_return_curve`, `levye_spin`,
 model yönü için `levye_roll_offset`, `levye_stick_pitch`, `levye_stick_depth`, `levye_rest_pitch`.
 Çekilme (istemciyle paylaşılan): `levye_pull_speed`, `levye_jump_off`.
+Silahlar: `levye_pistol_only 0` HL2MP'nin özgün silahlarını geri getirir (sonraki doğuşta ve harita yüklenişinde).
 Efektler: `levye_fx 0` iz, parıltı ve ışık patlamalarını kapatır (atış turuncu, dönüş mavi).
 Ölçüm: `levye_hitch_ms 25` bu kadar ms'yi aşan kareleri ve atış anlarını konsola yazar.
 Portal: `levye_portal_debug 1` portal açılamayınca nedenini (hangi örnek, hangi kontrol) konsola yazar,

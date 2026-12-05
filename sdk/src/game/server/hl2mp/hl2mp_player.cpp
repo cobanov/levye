@@ -36,7 +36,9 @@ CBaseEntity	 *g_pLastCombineSpawn = NULL;
 CBaseEntity	 *g_pLastRebelSpawn = NULL;
 extern CBaseEntity				*g_pLastSpawn;
 
-ConVar hl2mp_spawn_frag_fallback_radius( "hl2mp_spawn_frag_fallback_radius", "48", FCVAR_NONE, "If no spawns are available, kill players with this radius to allow new players to spawn." );
+extern ConVar levye_pistol_only;	// hl2mp_gamerules.cpp
+
+ConVar hl2mp_spawn_frag_fallback_radius("hl2mp_spawn_frag_fallback_radius", "48", FCVAR_NONE, "If no spawns are available, kill players with this radius to allow new players to spawn." );
 
 #define HL2MP_COMMAND_MAX_RATE 0.3
 
@@ -245,18 +247,24 @@ void CHL2MP_Player::GiveDefaultItems( void )
 	EquipSuit();
 
 	CBasePlayer::GiveAmmo( 255,	"Pistol");
-	CBasePlayer::GiveAmmo( 45,	"SMG1");
-	CBasePlayer::GiveAmmo( 1,	"grenade" );
-	CBasePlayer::GiveAmmo( 6,	"Buckshot");
-	CBasePlayer::GiveAmmo( 6,	"357" );
 
 	// Levye: everyone gets the throwable crowbar, whatever model they picked.
 	GiveNamedItem( "weapon_crowbar" );
-	
+
 	GiveNamedItem( "weapon_pistol" );
-	GiveNamedItem( "weapon_smg1" );
-	GiveNamedItem( "weapon_frag" );
-	GiveNamedItem( "weapon_physcannon" );
+
+	// Levye: with levye_pistol_only (the default) the crowbar and the pistol are all you get.
+	if ( !levye_pistol_only.GetBool() )
+	{
+		CBasePlayer::GiveAmmo( 45,	"SMG1");
+		CBasePlayer::GiveAmmo( 1,	"grenade" );
+		CBasePlayer::GiveAmmo( 6,	"Buckshot");
+		CBasePlayer::GiveAmmo( 6,	"357" );
+
+		GiveNamedItem( "weapon_smg1" );
+		GiveNamedItem( "weapon_frag" );
+		GiveNamedItem( "weapon_physcannon" );
+	}
 
 	// Levye: start with the crowbar in hand.
 	Weapon_Switch( Weapon_OwnsThisType( "weapon_crowbar" ) );
