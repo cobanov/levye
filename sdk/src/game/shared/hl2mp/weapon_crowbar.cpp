@@ -7,6 +7,11 @@
 //				(or reload) pulls it back along a curve, hitting anything on
 //				the way, until it lands back in the hand.
 //
+//				While it is stuck, left click pulls the player to it, like
+//				the grappling hook in Sekiro. On a wall or ceiling the player
+//				hangs from it; jump kicks off (taking the crowbar along),
+//				duck or right click lets go.
+//
 // $NoKeywords: $
 //=============================================================================//
 
@@ -37,6 +42,13 @@
 
 #define LEVYE_RELEASE_DELAY	0.12f	// from the start of the throw swing to letting go
 #define LEVYE_MODEL			"models/weapons/w_crowbar.mdl"
+#define LEVYE_HANG_DROP		70.0f	// player origin below the crowbar while hanging (eyes level with it)
+#define LEVYE_HANG_OFFSET	24.0f	// and this far out from the surface
+#define LEVYE_HANG_SIDE		12.0f	// and this far to its left
+
+// The pull moves the player, which the client predicts, so these are replicated.
+ConVar levye_pull_speed( "levye_pull_speed", "1300", FCVAR_REPLICATED, "Levyeye cekilme hizi (birim/sn)" );
+ConVar levye_jump_off( "levye_jump_off", "400", FCVAR_REPLICATED, "Asiliyken ziplayinca yukari hiz" );
 
 
 #ifndef CLIENT_DLL
@@ -53,8 +65,8 @@ ConVar levye_return_speed( "levye_return_speed", "1800", FCVAR_NONE, "Geri donus
 ConVar levye_return_curve( "levye_return_curve", "0.3", FCVAR_NONE, "Donus yayinin yana sapmasi (mesafenin orani)" );
 ConVar levye_spin( "levye_spin", "1440", FCVAR_NONE, "Donme hizi (derece/sn)" );
 ConVar levye_roll_offset( "levye_roll_offset", "0", FCVAR_NONE, "Modelin uzun ekseni icin roll duzeltmesi" );
-ConVar levye_stick_pitch( "levye_stick_pitch", "0", FCVAR_NONE, "Saplaninca eklenen pitch (ucu duvara baksin diye)" );
-ConVar levye_stick_depth( "levye_stick_depth", "0", FCVAR_NONE, "Saplaninca ucus yonunde ileri kaydirma (birim)" );
+ConVar levye_stick_pitch( "levye_stick_pitch", "180", FCVAR_NONE, "Saplaninca eklenen pitch (180: kanca ucu duvarda, duz sap disarida)" );
+ConVar levye_stick_depth( "levye_stick_depth", "-8", FCVAR_NONE, "Saplaninca ucus yonunde ileri kaydirma (birim; -8 ile kancanin ~8 birimi gomulu)" );
 ConVar levye_rest_pitch( "levye_rest_pitch", "0", FCVAR_NONE, "Yere dusunce yatis pitch'i" );
 
 
@@ -79,6 +91,7 @@ public:
 
 	virtual void	Spawn( void );
 	virtual void	Precache( void );
+	virtual void	UpdateOnRemove( void );
 	virtual unsigned int PhysicsSolidMaskForEntity( void ) const;
 
 	void	FlyTouch( CBaseEntity *pOther );
@@ -178,6 +191,17 @@ void CLevyeProjectile::Spawn( void )
 }
 
 
+void CLevyeProjectile::UpdateOnRemove( void )
+{
+	if ( m_hWeapon )
+	{
+		m_hWeapon->ClearAnchor( this );
+	}
+
+	BaseClass::UpdateOnRemove();
+}
+
+
 unsigned int CLevyeProjectile::PhysicsSolidMaskForEntity( void ) const
 {
 	// Hit NPCs by their hitboxes, not their big movement boxes.
@@ -274,6 +298,11 @@ void CLevyeProjectile::StickTo( CBaseEntity *pOther, trace_t &tr )
 		SetParent( pOther );
 	}
 
+	if ( m_hWeapon )
+	{
+		m_hWeapon->SetAnchor( GetAbsOrigin(), m_vecStickNormal );
+	}
+
 	EmitSound( "Weapon_Crowbar.Melee_HitWorld" );
 	UTIL_ImpactTrace( &tr, DMG_CLUB );
 
@@ -341,7 +370,13 @@ void CLevyeProjectile::FlyThink( void )
 			SetAbsAngles( angles );
 
 			m_vecStickNormal = Vector( 0, 0, 1 );
+			m_hWeapon->SetAnchor( GetAbsOrigin(), m_vecStickNormal );
 		}
+	}
+	else if ( m_eState == STATE_STUCK && GetMoveParent() )
+	{
+		// Stuck in something that moves: keep the pull target on it.
+		m_hWeapon->SetAnchor( GetAbsOrigin(), m_vecStickNormal );
 	}
 
 	SetNextThink( gpGlobals->curtime + 0.05f );
@@ -371,6 +406,11 @@ void CLevyeProjectile::StartReturn( void )
 	}
 
 	m_eState = STATE_RETURNING;
+
+	if ( m_hWeapon )
+	{
+		m_hWeapon->ClearAnchor( this );
+	}
 
 	SetTouch( NULL );
 	SetGroundEntity( NULL );
@@ -509,9 +549,19 @@ BEGIN_NETWORK_TABLE( CWeaponCrowbar, DT_WeaponCrowbar )
 #ifdef CLIENT_DLL
 	RecvPropBool( RECVINFO( m_bThrown ) ),
 	RecvPropTime( RECVINFO( m_flReleaseTime ) ),
+	RecvPropBool( RECVINFO( m_bAnchored ) ),
+	RecvPropVector( RECVINFO( m_vecAnchor ) ),
+	RecvPropVector( RECVINFO( m_vecAnchorNormal ) ),
+	RecvPropInt( RECVINFO( m_iPullState ) ),
+	RecvPropTime( RECVINFO( m_flPullDeadline ) ),
 #else
 	SendPropBool( SENDINFO( m_bThrown ) ),
 	SendPropTime( SENDINFO( m_flReleaseTime ) ),
+	SendPropBool( SENDINFO( m_bAnchored ) ),
+	SendPropVector( SENDINFO( m_vecAnchor ), -1, SPROP_COORD ),
+	SendPropVector( SENDINFO( m_vecAnchorNormal ), 0, SPROP_NORMAL ),
+	SendPropInt( SENDINFO( m_iPullState ), 2, SPROP_UNSIGNED ),
+	SendPropTime( SENDINFO( m_flPullDeadline ) ),
 #endif
 END_NETWORK_TABLE()
 
@@ -519,6 +569,11 @@ END_NETWORK_TABLE()
 BEGIN_PREDICTION_DATA( CWeaponCrowbar )
 	DEFINE_PRED_FIELD( m_bThrown, FIELD_BOOLEAN, FTYPEDESC_INSENDTABLE ),
 	DEFINE_PRED_FIELD_TOL( m_flReleaseTime, FIELD_FLOAT, FTYPEDESC_INSENDTABLE, TD_MSECTOLERANCE ),
+	DEFINE_PRED_FIELD( m_bAnchored, FIELD_BOOLEAN, FTYPEDESC_INSENDTABLE ),
+	DEFINE_PRED_FIELD( m_vecAnchor, FIELD_VECTOR, FTYPEDESC_INSENDTABLE ),
+	DEFINE_PRED_FIELD( m_vecAnchorNormal, FIELD_VECTOR, FTYPEDESC_INSENDTABLE ),
+	DEFINE_PRED_FIELD( m_iPullState, FIELD_INTEGER, FTYPEDESC_INSENDTABLE ),
+	DEFINE_PRED_FIELD_TOL( m_flPullDeadline, FIELD_FLOAT, FTYPEDESC_INSENDTABLE, TD_MSECTOLERANCE ),
 END_PREDICTION_DATA()
 #endif
 
@@ -550,6 +605,11 @@ CWeaponCrowbar::CWeaponCrowbar( void )
 {
 	m_bThrown = false;
 	m_flReleaseTime = 0.0f;
+	m_bAnchored = false;
+	m_vecAnchor.Init();
+	m_vecAnchorNormal.Init();
+	m_iPullState = LEVYE_PULL_NONE;
+	m_flPullDeadline = 0.0f;
 }
 
 void CWeaponCrowbar::Precache( void )
@@ -610,12 +670,23 @@ void CWeaponCrowbar::ItemPostFrame( void )
 		return;
 	}
 
-	// Hand is empty: the only thing to do is call it back.
+	// Flying to the crowbar or hanging from it.
+	if ( m_iPullState != LEVYE_PULL_NONE )
+	{
+		PullThink( pOwner );
+		return;
+	}
+
+	// Hand is empty: call it back, or go to it.
 	if ( m_bThrown )
 	{
 		if ( pOwner->m_afButtonPressed & ( IN_ATTACK2 | IN_RELOAD ) )
 		{
 			StartRecall();
+		}
+		else if ( ( pOwner->m_afButtonPressed & IN_ATTACK ) && m_bAnchored )
+		{
+			StartPull();
 		}
 		return;
 	}
@@ -701,6 +772,196 @@ void CWeaponCrowbar::StartRecall( void )
 #endif
 }
 
+//-----------------------------------------------------------------------------
+// Levye: pull yourself to the stuck crowbar (Sekiro)
+//-----------------------------------------------------------------------------
+Vector CWeaponCrowbar::GetPullTarget( void ) const
+{
+	// Lying on the floor: run over it and pick it up.
+	if ( AnchorIsFloor() )
+		return m_vecAnchor.Get() + Vector( 0, 0, 2 );
+
+	// Wall or ceiling: hang with the eyes level with it, a little to its
+	// left so the crowbar is in the right hand rather than in the face.
+	Vector vecTarget = m_vecAnchor.Get() + m_vecAnchorNormal.Get() * LEVYE_HANG_OFFSET - Vector( 0, 0, LEVYE_HANG_DROP );
+
+	Vector vecFacing = -m_vecAnchorNormal.Get();
+	vecFacing.z = 0.0f;
+	if ( VectorNormalize( vecFacing ) > 0.5f )
+	{
+		Vector vecRight = CrossProduct( vecFacing, Vector( 0, 0, 1 ) );
+		vecTarget -= vecRight * LEVYE_HANG_SIDE;
+	}
+
+	return vecTarget;
+}
+
+static bool LevyeStandingOnFloor( CBasePlayer *pPlayer )
+{
+	trace_t tr;
+	UTIL_TraceHull( pPlayer->GetAbsOrigin(), pPlayer->GetAbsOrigin() - Vector( 0, 0, 8 ),
+		pPlayer->GetPlayerMins(), pPlayer->GetPlayerMaxs(), MASK_PLAYERSOLID, pPlayer, COLLISION_GROUP_PLAYER_MOVEMENT, &tr );
+	return tr.fraction < 1.0f && tr.plane.normal.z > 0.7f;
+}
+
+void CWeaponCrowbar::StartPull( void )
+{
+	CBasePlayer *pOwner = ToBasePlayer( GetOwner() );
+	if ( pOwner == NULL || !m_bThrown || !m_bAnchored )
+		return;
+
+	float flDist = ( GetPullTarget() - pOwner->GetAbsOrigin() ).Length();
+
+	m_iPullState = LEVYE_PULL_PULLING;
+	m_flPullDeadline = gpGlobals->curtime + flDist / MAX( levye_pull_speed.GetFloat(), 100.0f ) + 0.4f;
+
+	WeaponSound( SINGLE );
+	pOwner->ViewPunch( QAngle( -3.0f, 0.0f, 0.0f ) );
+	pOwner->SetGroundEntity( NULL );
+}
+
+void CWeaponCrowbar::EndPull( void )
+{
+	m_iPullState = LEVYE_PULL_NONE;
+	m_flPullDeadline = 0.0f;
+}
+
+void CWeaponCrowbar::CatchFromPull( void )
+{
+	EndPull();
+
+#ifdef CLIENT_DLL
+	m_bThrown = false;
+	m_bAnchored = false;
+#else
+	CBaseEntity *pLevye = m_hProjectile.Get();
+	m_hProjectile = NULL;
+	if ( pLevye )
+	{
+		UTIL_Remove( pLevye );
+	}
+	OnLevyeCaught();
+#endif
+}
+
+void CWeaponCrowbar::PullThink( CBasePlayer *pOwner )
+{
+	// Recalled, removed or never stuck: let go.
+	if ( !m_bThrown || !m_bAnchored )
+	{
+		EndPull();
+		return;
+	}
+
+	Vector vecDelta = GetPullTarget() - pOwner->GetAbsOrigin();
+	float flDist = vecDelta.Length();
+
+	if ( m_iPullState == LEVYE_PULL_PULLING )
+	{
+		bool bArrived = flDist < 24.0f;
+		if ( !bArrived && gpGlobals->curtime > m_flPullDeadline )
+		{
+			// Could not get all the way: fine if the crowbar is within reach
+			// (a low one pulls us to the floor under the hang point).
+			Vector vecChest = pOwner->GetAbsOrigin() + Vector( 0, 0, 36 );
+			if ( flDist > 64.0f && ( m_vecAnchor.Get() - vecChest ).Length() > 80.0f )
+			{
+				// Got stuck on something on the way.
+				EndPull();
+				return;
+			}
+			bArrived = true;
+		}
+
+		if ( bArrived )
+		{
+			// On the floor or low enough to stand under it: no hanging, just take it.
+			if ( AnchorIsFloor() || LevyeStandingOnFloor( pOwner ) )
+			{
+				// Keep a little of the run and take the crowbar.
+				Vector vecVel = pOwner->GetAbsVelocity();
+				vecVel.z = 0.0f;
+				if ( VectorNormalize( vecVel ) > 0.0f )
+				{
+					vecVel *= 250.0f;
+				}
+				pOwner->SetAbsVelocity( vecVel );
+				CatchFromPull();
+			}
+			else
+			{
+				m_iPullState = LEVYE_PULL_HANGING;
+				pOwner->SetAbsVelocity( vec3_origin );
+				pOwner->ViewPunch( QAngle( 4.0f, 0.0f, 0.0f ) );
+				WeaponSound( MELEE_HIT_WORLD );
+			}
+			return;
+		}
+
+		Vector vecVel = vecDelta * ( levye_pull_speed.GetFloat() / flDist );
+
+		// Ease into the last stretch instead of slamming into the wall.
+		if ( flDist < 96.0f )
+		{
+			vecVel *= MAX( flDist / 96.0f, 0.35f );
+		}
+
+		// Pulling down must not turn into fall damage.
+		vecVel.z = MAX( vecVel.z, -450.0f );
+
+		pOwner->SetGroundEntity( NULL );
+		pOwner->SetAbsVelocity( vecVel );
+		pOwner->m_Local.m_flFallVelocity = 0.0f;
+		return;
+	}
+
+	// Hanging from the crowbar.
+	int nPressed = pOwner->m_afButtonPressed;
+
+	if ( nPressed & IN_JUMP )
+	{
+		// Kick off the wall the way we look (but never into it) and take the crowbar along.
+		Vector vecOut = m_vecAnchorNormal.Get();
+		vecOut.z = 0.0f;
+		VectorNormalize( vecOut );
+
+		Vector vecFwd;
+		AngleVectors( pOwner->EyeAngles(), &vecFwd );
+		vecFwd.z = 0.0f;
+		VectorNormalize( vecFwd );
+		float flInto = DotProduct( vecFwd, vecOut );
+		if ( flInto < 0.0f )
+		{
+			vecFwd -= vecOut * flInto;
+		}
+
+		pOwner->SetAbsVelocity( vecFwd * 220.0f + vecOut * 120.0f + Vector( 0, 0, levye_jump_off.GetFloat() ) );
+		WeaponSound( SINGLE );
+		CatchFromPull();
+		return;
+	}
+
+	if ( nPressed & ( IN_DUCK | IN_ATTACK2 | IN_RELOAD ) )
+	{
+		// Let go: drop down with the crowbar in hand.
+		Vector vecOut = m_vecAnchorNormal.Get();
+		vecOut.z = 0.0f;
+		pOwner->SetAbsVelocity( vecOut * 60.0f );
+		CatchFromPull();
+		return;
+	}
+
+	// Hold on: a stiff spring to the hang point cancels gravity.
+	Vector vecHold = vecDelta * 10.0f;
+	if ( vecHold.Length() > 400.0f )
+	{
+		vecHold *= 400.0f / vecHold.Length();
+	}
+	pOwner->SetGroundEntity( NULL );
+	pOwner->SetAbsVelocity( vecHold );
+	pOwner->m_Local.m_flFallVelocity = 0.0f;
+}
+
 bool CWeaponCrowbar::Deploy( void )
 {
 	bool bResult = BaseClass::Deploy();
@@ -723,6 +984,9 @@ bool CWeaponCrowbar::Holster( CBaseCombatWeapon *pSwitchingTo )
 		m_bThrown = false;
 	}
 
+	// ...and lets go of a pull or a hang (the crowbar stays where it is).
+	EndPull();
+
 	return BaseClass::Holster( pSwitchingTo );
 }
 
@@ -732,6 +996,8 @@ void CWeaponCrowbar::OnLevyeCaught( void )
 	m_hProjectile = NULL;
 	m_bThrown = false;
 	m_flReleaseTime = 0.0f;
+	m_bAnchored = false;
+	EndPull();
 
 	CBasePlayer *pOwner = ToBasePlayer( GetOwner() );
 	if ( pOwner && pOwner->GetActiveWeapon() == this )
@@ -744,6 +1010,22 @@ void CWeaponCrowbar::OnLevyeCaught( void )
 
 	m_flNextPrimaryAttack = gpGlobals->curtime + 0.3f;
 	m_flNextSecondaryAttack = gpGlobals->curtime + 0.3f;
+}
+
+void CWeaponCrowbar::SetAnchor( const Vector &vecPos, const Vector &vecNormal )
+{
+	m_bAnchored = true;
+	m_vecAnchor = vecPos;
+	m_vecAnchorNormal = vecNormal;
+}
+
+void CWeaponCrowbar::ClearAnchor( CBaseEntity *pFrom )
+{
+	// An old crowbar going away must not clear the anchor of the current one.
+	if ( m_hProjectile.Get() && m_hProjectile.Get() != pFrom )
+		return;
+
+	m_bAnchored = false;
 }
 
 void CWeaponCrowbar::UpdateOnRemove( void )
@@ -784,6 +1066,19 @@ CON_COMMAND_F( levye_test, "Levyeyi firlat; firlatilmissa geri cagir (test icin)
 		pCrowbar->StartThrow();
 }
 
+CON_COMMAND_F( levye_pull, "Saplanmis levyeye cekil (test icin)", FCVAR_CHEAT )
+{
+	CBasePlayer *pPlayer = LevyeTestPlayer();
+	CWeaponCrowbar *pCrowbar = pPlayer ? dynamic_cast<CWeaponCrowbar *>( pPlayer->GetActiveWeapon() ) : NULL;
+	if ( !pCrowbar || !pCrowbar->IsAnchored() )
+	{
+		Msg( "levye_pull: saplanmis levye yok\n" );
+		return;
+	}
+
+	pCrowbar->StartPull();
+}
+
 CON_COMMAND_F( levye_aim, "levye_aim <pitch> <yaw> [x y z]: oyuncuyu cevir, istenirse isinla", FCVAR_CHEAT )
 {
 	CBasePlayer *pPlayer = LevyeTestPlayer();
@@ -811,9 +1106,16 @@ CON_COMMAND( levye_info, "Oyuncunun ve ucan levyelerin durumu" )
 		QAngle angEye = pPlayer->EyeAngles();
 		CBaseCombatWeapon *pWeapon = pPlayer->GetActiveWeapon();
 		CWeaponCrowbar *pCrowbar = dynamic_cast<CWeaponCrowbar *>( pWeapon );
-		Msg( "player eye (%.0f %.0f %.0f) ang (%.1f %.1f) weapon %s thrown %d\n",
-			vecEye.x, vecEye.y, vecEye.z, angEye.x, angEye.y,
-			pWeapon ? pWeapon->GetClassname() : "-", pCrowbar ? pCrowbar->IsThrown() : -1 );
+		Vector vecOrigin = pPlayer->GetAbsOrigin();
+		Vector vecVel = pPlayer->GetAbsVelocity();
+		Msg( "player origin (%.0f %.0f %.0f) eye z %.0f ang (%.1f %.1f) vel (%.0f %.0f %.0f) ground %d weapon %s thrown %d\n",
+			vecOrigin.x, vecOrigin.y, vecOrigin.z, vecEye.z, angEye.x, angEye.y, vecVel.x, vecVel.y, vecVel.z,
+			pPlayer->GetGroundEntity() != NULL, pWeapon ? pWeapon->GetClassname() : "-", pCrowbar ? pCrowbar->IsThrown() : -1 );
+		if ( pCrowbar )
+		{
+			const Vector &a = pCrowbar->GetAnchor();
+			Msg( "crowbar anchored %d anchor (%.0f %.0f %.0f) pull %d\n", pCrowbar->IsAnchored(), a.x, a.y, a.z, pCrowbar->GetPullState() );
+		}
 	}
 
 	static const char *s_States[] = { "FLYING", "FALLING", "STUCK", "RETURNING" };
@@ -827,6 +1129,9 @@ CON_COMMAND( levye_info, "Oyuncunun ve ucan levyelerin durumu" )
 		Msg( "levye_projectile #%d %s origin (%.0f %.0f %.0f) angles (%.0f %.0f %.0f) normal (%.2f %.2f %.2f) parent %s\n",
 			pLevye->entindex(), s_States[ pLevye->GetState() ], o.x, o.y, o.z, a.x, a.y, a.z, n.x, n.y, n.z,
 			pLevye->GetMoveParent() ? pLevye->GetMoveParent()->GetClassname() : "-" );
+		Vector vecMins, vecMaxs;
+		modelinfo->GetModelBounds( pLevye->GetModel(), vecMins, vecMaxs );
+		Msg( "  model bounds (%.1f %.1f %.1f) - (%.1f %.1f %.1f)\n", vecMins.x, vecMins.y, vecMins.z, vecMaxs.x, vecMaxs.y, vecMaxs.z );
 	}
 }
 #endif
