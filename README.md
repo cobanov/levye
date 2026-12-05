@@ -46,7 +46,12 @@ map. `levye_pistol_only 0` brings back the stock HL2MP loadout.
   3. Pillars: five narrow pillars at different heights. For one above you, only its side is in view: climb it like the tower.
   4. Portal wall: from the pit to the sky, with a slit the crowbar fits through and you do not. Throw it through,
      middle click; then throw it at this side of the wall, middle click, and walk in.
-  5. Finish: the orange pad takes you back to the start.
+  5. Arena: three zombies and two manhacks come for you as you step out of the portal. Throw or swing the
+     crowbar at them (75 damage a throw, enough for either). Once the room is clear, the orange pad takes you
+     back to the start, and the next visit brings a new wave.
+
+  Wooden crates (they break) and explosive barrels stand along the course as things to throw at. They come
+  back 20 seconds after they break.
 - **dm_lockdown**: the HL2MP map that comes with the SDK.
 
 To switch maps, go back to the main menu and use **Create Server** again, or open the console and type
@@ -89,6 +94,9 @@ repo\scripts\package.cmd
   with the vbsp, vvis and vrad that come with Source SDK Base. Those tools refuse the mod's Steam search paths,
   so they read `maps/tools/gameinfo.txt` instead, and SDK Base has no tool materials (nodraw, sky, trigger), so
   they are in `sdk/game/mod_hl2mp/materials/tools`.
+- Stock HL2MP never fills the AI relationship table and sets no NPC health, so map monsters would stand still
+  with 0 health. `hl2mp_gamerules.cpp` makes every hostile HL2 class hate players, and `cfg/skill.cfg` adds the
+  zombie, headcrab and manhack values.
 - `package.cmd` puts together `dist/levye` and `dist/levye.zip`, the folder that goes into `sourcemods`.
 
 To run a build without installing it: `sdk\game\mod_hl2mp_win64.exe -window -novid +map levye_parkour`.

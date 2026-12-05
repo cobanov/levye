@@ -1,0 +1,9 @@
+// Levye: SDK Base 2013 MP ships no tool materials; vbsp only needs the compile flags.
+// Blocks NPCs (manhacks in the portal wall's slit); players and the crowbar pass.
+"LightmappedGeneric"
+{
+	"$basetexture" "dev/dev_measuregeneric01b"
+	"%compilenpcclip" 1
+	"%compilenodraw" 1
+	"%compilenolight" 1
+}

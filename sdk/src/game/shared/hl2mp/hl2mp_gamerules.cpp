@@ -217,6 +217,32 @@ static const char *s_PreserveEnts[] =
 		}
 	}
 
+	// Levye: stock HL2MP never fills the AI relationship table, so NPCs placed in a map do not
+	// know whom to fight. Here every hostile HL2 class hates players and ignores the other
+	// monsters, so a room of zombies and manhacks all come for the player.
+	void CHL2MPRules::InitDefaultAIRelationships( void )
+	{
+		CBaseCombatCharacter::AllocateDefaultRelationships();
+
+		for ( int i = 0; i < NUM_AI_CLASSES; i++ )
+		{
+			for ( int j = 0; j < NUM_AI_CLASSES; j++ )
+				CBaseCombatCharacter::SetDefaultRelationship( (Class_T)i, (Class_T)j, D_NU, 0 );
+		}
+
+		static const Class_T s_Hostile[] =
+		{
+			CLASS_ANTLION, CLASS_BARNACLE, CLASS_COMBINE, CLASS_COMBINE_GUNSHIP, CLASS_COMBINE_HUNTER,
+			CLASS_HEADCRAB, CLASS_MANHACK, CLASS_METROPOLICE, CLASS_MILITARY, CLASS_SCANNER,
+			CLASS_STALKER, CLASS_ZOMBIE, CLASS_PROTOSNIPER,
+		};
+		for ( int i = 0; i < ARRAYSIZE( s_Hostile ); i++ )
+		{
+			CBaseCombatCharacter::SetDefaultRelationship( s_Hostile[i], CLASS_PLAYER, D_HT, 0 );
+			CBaseCombatCharacter::SetDefaultRelationship( CLASS_PLAYER, s_Hostile[i], D_HT, 0 );
+		}
+	}
+
 #endif
 
 // NOTE: the indices here must match TEAM_TERRORIST, TEAM_CT, TEAM_SPECTATOR, etc.

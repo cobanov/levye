@@ -9,8 +9,10 @@ The course runs along +X over a pit, one station per move:
   S4 portal     a wall from the pit to the sky with a slit the crowbar fits through and you do not:
                 throw through it, middle click for a portal on the far wall, then open the other
                 portal on this side and walk in
-  S5 finish     a message, and an orange pad that takes you back to the start
+  S5 arena      zombies and manhacks to kill with the crowbar; once the room is clear,
+                an orange pad takes you back to the start
 
+Wooden crates (they break) and explosive barrels stand along the way as things to throw at.
 Falling into the pit puts you back at the start of the station you fell from.
 Units are Hammer units; every brush is an axis-aligned box. Run scripts/build_map.cmd to compile.
 """
@@ -21,6 +23,7 @@ OUT = pathlib.Path(__file__).with_name("levye_parkour.vmf")
 NODRAW = "TOOLS/TOOLSNODRAW"
 SKY = "TOOLS/TOOLSSKYBOX"
 TRIGGER = "TOOLS/TOOLSTRIGGER"
+NPCCLIP = "TOOLS/TOOLSNPCCLIP"
 TOP = "DEV/DEV_MEASUREGENERIC01B"       # walkable tops: grey grid
 SIDE = "CONCRETE/CONCRETEWALL004A"
 CLIMB = "DEV/DEV_MEASUREWALL01A"        # the tower face, with height marks
@@ -125,15 +128,31 @@ def trigger(classname, box, kv, connections=()):
            [solid(x1, y1, x2, y2, z1, z2, TRIGGER)], connections)
 
 
+def texts(name, origin, lines, everyone=False, color="255 214 140"):
+    """game_text entities name_0, name_1...: one line each, stacked under the crosshair."""
+    for i, text in enumerate(lines):
+        point("game_text", origin,
+              targetname=f"{name}_{i}", message=text, x="-1", y="%.2f" % (0.64 + 0.045 * i),
+              effect="0", color=color, color2="240 110 0", fadein="0.3", fadeout="0.8",
+              holdtime="7", fxtime="0.25", channel=str(i + 1), spawnflags="1" if everyone else "0")
+    return [f"{name}_{i},Display,,0,-1" for i in range(len(lines))]
+
+
 def hint(name, box, lines):
     """Shows lines of text to whoever walks into box."""
-    for i, text in enumerate(lines):
-        point("game_text", (box[0] + 16, box[1] + 16, box[5] - 16),
-              targetname=f"{name}_{i}", message=text, x="-1", y="%.2f" % (0.64 + 0.045 * i),
-              effect="0", color="255 214 140", color2="240 110 0", fadein="0.3", fadeout="0.8",
-              holdtime="7", fxtime="0.25", channel=str(i + 1), spawnflags="0")
-    trigger("trigger_multiple", box, {"wait": "2"},
-            [("OnStartTouch", f"{name}_{i},Display,,0,-1") for i in range(len(lines))])
+    shows = texts(name, (box[0] + 16, box[1] + 16, box[5] - 16), lines)
+    trigger("trigger_multiple", box, {"wait": "2"}, [("OnStartTouch", s) for s in shows])
+
+
+CRATE = "models/props_junk/wood_crate001a.mdl"
+BARREL = "models/props_c17/oildrum001_explosive.mdl"
+
+
+def prop(model, x, y, floor, yaw=0):
+    """A crate to smash or a barrel to blow up with the crowbar; it comes back 20 s after it breaks."""
+    point("prop_physics_respawnable", (x, y, floor + 24), model=model, angles=f"0 {yaw} 0",
+          RespawnTime="20", skin="0", spawnflags="0", fademindist="-1", fadescale="1",
+          physdamagescale="0.1", inertiaScale="1.0", massScale="0", minhealthdmg="0")
 
 
 # --- Shell: pit floor, four walls, sky ceiling ------------------------------------------------
@@ -161,6 +180,7 @@ world.append(solid(WALL_X0, Y0, WALL_X1, Y1, Z0, SLIT_Z0, pw, 32))
 world.append(solid(WALL_X0, Y0, WALL_X1, Y1, SLIT_Z1, Z1, pw, 32))
 world.append(solid(WALL_X0, Y0, WALL_X1, SLIT_Y0, SLIT_Z0, SLIT_Z1, pw))
 world.append(solid(WALL_X0, SLIT_Y1, WALL_X1, Y1, SLIT_Z0, SLIT_Z1, pw))
+world.append(solid(WALL_X0, SLIT_Y0, WALL_X1, SLIT_Y1, SLIT_Z0, SLIT_Z1, NPCCLIP))  # manhacks stay in the arena
 
 block(WALL_X1, Y0, X1, Y1, 768)                      # S5 finish floor, wall to wall
 
@@ -200,9 +220,60 @@ hint("hint_s3", (1664, -320, 2176, 320, 768, 896),
 hint("hint_s4", (4736, -384, WALL_X0, 384, 768, 896),
      ["You cannot get past this wall. Throw the crowbar through the slit, middle click for a portal.",
       "Then throw it at this wall, middle click for the second portal, and walk in."])
-hint("hint_s5", (WALL_X1, Y0, 6176, Y1, 768, 896),
-     ["Course complete!",
-      "The orange pad takes you back to the start."])
+
+# --- Targets: crates break, barrels explode; none sits where you have to stand or land ----------
+prop(CRATE, 448, -256, 0)                            # S0, beside the spawn
+prop(CRATE, 448, 256, 0, 20)
+prop(CRATE, 1216, -272, 0)                           # S1, the tower's yard
+prop(CRATE, 1216, 272, 0, -15)
+prop(BARREL, 1600, -272, 0)                          # S1, at the foot of the tower
+prop(BARREL, 1600, 272, 0)
+prop(CRATE, 2112, -256, 768)                         # S2, on top of the tower
+prop(CRATE, 2112, 256, 768, 30)
+prop(CRATE, 4800, -330, 768)                         # S4, the back corners
+prop(CRATE, 4800, 330, 768, -20)
+prop(BARREL, 5760, 0, 768)                           # S5 arena, between you and the monsters
+prop(BARREL, 5904, -288, 768)
+prop(BARREL, 5904, 288, 768)
+prop(CRATE, 6176, 640, 768)
+prop(CRATE, 6176, -640, 768, 25)
+
+# --- S5 arena: monsters that come for whoever steps out of the exit portal ----------------------
+# Walking in fires arena_relay once: it spawns one monster per maker and switches itself off.
+# Each maker counts its monster's death; when all are dead the room is clear and the relay
+# switches back on, so the next visit brings a new wave.
+MONSTERS = [("npc_zombie", 5600, -480, 776), ("npc_zombie", 5600, 0, 776), ("npc_zombie", 5600, 480, 776),
+            ("npc_manhack", 5760, -320, 960), ("npc_manhack", 5760, 320, 960)]
+for i, (npc, x, y, z) in enumerate(MONSTERS):
+    entity("npc_maker", {"origin": "%d %d %d" % (x, y, z), "targetname": f"arena_maker_{i}",
+                         "angles": "0 0 0", "NPCType": npc, "NPCTargetname": f"arena_npc_{i}",
+                         "MaxNPCCount": "1", "MaxLiveChildren": "1", "SpawnFrequency": "-1",
+                         "StartDisabled": "1", "spawnflags": "48"},       # 16 corpses fade, 32 no limit
+           connections=[("OnAllLiveChildrenDead", "arena_count,Add,1,0,-1")])
+
+go = texts("arena_go", (5504, 0, 880),
+           ["You made it through. Now clear the room!",
+            "Throw or swing the crowbar at the zombies and manhacks. Barrels explode."], everyone=True)
+done = texts("arena_done", (5504, 64, 880),
+             ["Room clear! Course complete.",
+              "The orange pad takes you back to the start."], everyone=True, color="140 255 160")
+entity("logic_relay", {"origin": "5504 -64 880", "targetname": "arena_relay", "StartDisabled": "0"},
+       connections=[("OnTrigger", f"arena_maker_{i},Spawn,,0,-1") for i in range(len(MONSTERS))]
+       + [("OnTrigger", "arena_count,SetValue,0,0,-1"), ("OnTrigger", "arena_relay,Disable,,0,-1")]
+       + [("OnTrigger", s) for s in go])
+entity("math_counter", {"origin": "5504 -128 880", "targetname": "arena_count", "min": "0",
+                        "max": str(len(MONSTERS)), "startvalue": "0"},
+       connections=[("OnHitMax", "arena_relay,Enable,,0,-1")] + [("OnHitMax", s) for s in done])
+trigger("trigger_multiple", (WALL_X1, Y0, X1, Y1, 768, 896), {"wait": "1"},
+        [("OnStartTouch", "arena_relay,Trigger,,0,-1")])
+
+# Walking and flying nodes, so the monsters path around the barrels and each other.
+for x in range(WALL_X1 + 64, X1, 128):
+    for y in range(Y0 + 64, Y1, 128):
+        point("info_node", (x, y, 784))
+for x in range(WALL_X1 + 128, X1, 256):
+    for y in range(Y0 + 128, Y1, 256):
+        point("info_node_air", (x, y, 960), nodeheight="0")
 
 # --- Light ------------------------------------------------------------------------------------
 point("light_environment", (0, 0, 1536), angles="0 35 0", pitch="-55",
