@@ -5,7 +5,7 @@
 - `sdk/` holds only the Source SDK files Levye adds or changes, at their SDK paths. `scripts/build.cmd` copies it
   over the SDK checkout (`..\sdk` by default, or `LEVYE_SDK`), generates the solution with VPC and builds
   Release x64. Close the game first, or the DLLs stay locked.
-- `maps/levye_parkour.py` writes the map as a VMF (axis-aligned boxes only). `scripts/build_map.cmd` runs it and
+- `maps/levye_parkour.py` writes the map as a VMF (axis-aligned boxes only, not kept in git). `scripts/build_map.cmd` runs it and
   compiles with the vbsp, vvis and vrad that come with Source SDK Base. Those tools refuse the mod's Steam search
   paths, so they read `maps/tools/gameinfo.txt` instead, and SDK Base has no tool materials (nodraw, sky,
   trigger, NPC clip), so they are in `sdk/game/mod_hl2mp/materials/tools`.
@@ -50,3 +50,17 @@ They need `sv_cheats 1`; from a server console they act on player 1.
 - `levye_portal` opens a portal where it is stuck.
 - `levye_aim <pitch> <yaw> [x y z]` turns the player, and teleports them if a position is given.
 - `levye_info` prints the player, crowbar and portal state.
+
+## Smoke test
+
+`scripts/smoke_test.py` drives these commands over RCON: on `levye_parkour` it opens a floor portal and a wall
+portal, drops the player into the floor one and checks that they come out of the wall one. Run it after
+changing the portal or crowbar code:
+
+```bat
+sdk\game\mod_hl2mp_win64.exe -window -novid -usercon -ip 127.0.0.1 +rcon_password <password> +map levye_parkour
+set LEVYE_RCON_PASSWORD=<password>
+python repo\scripts\smoke_test.py
+```
+
+It prints `PASS` and exits with 0, or says what went wrong.

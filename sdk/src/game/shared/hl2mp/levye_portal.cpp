@@ -22,6 +22,7 @@
 	#include "KeyValues.h"
 	#include "iefx.h"
 	#include "dlight.h"
+	#include "view.h"
 #else
 	#include "IEffects.h"
 	#include "itempents.h"
@@ -631,14 +632,24 @@ void LevyePortal_PlayerPostThink( CBasePlayer *pPlayer )
 	}
 }
 
-void LevyePortal_AddToPVS( void )
+void LevyePortal_AddToPVS( const unsigned char *pvs, int pvssize )
 {
-	// What is beyond each portal must reach the client to be seen through it.
+	// What is beyond a portal must reach the client to be seen through it, but only for
+	// portals in the player's view: the rest would send everything around them for nothing.
 	for ( int i = 0; i < s_LevyePortals.Count(); i++ )
 	{
+		CLevyePortal *pPortal = s_LevyePortals[i];
+		CLevyePortal *pExit = pPortal->GetLinked();
+		if ( !pExit )
+			continue;
+
 		Vector f;
-		s_LevyePortals[i]->GetBasis( &f, NULL, NULL );
-		engine->AddOriginToPVS( s_LevyePortals[i]->GetAbsOrigin() + f * 8.0f );
+		pPortal->GetBasis( &f, NULL, NULL );
+		if ( !engine->CheckOriginInPVS( pPortal->GetAbsOrigin() + f * 8.0f, pvs, pvssize ) )
+			continue;
+
+		pExit->GetBasis( &f, NULL, NULL );
+		engine->AddOriginToPVS( pExit->GetAbsOrigin() + f * 8.0f );
 	}
 }
 
@@ -651,6 +662,7 @@ ConVar levye_portal_view( "levye_portal_view", "1", FCVAR_ARCHIVE, "Show the oth
 ConVar levye_portal_light( "levye_portal_light", "1", FCVAR_ARCHIVE, "Portals cast coloured light on their surroundings" );
 
 #define LEVYE_PORTAL_VIEWS		2
+#define LEVYE_PORTAL_LIGHT_RANGE	1024.0f
 #define LEVYE_PORTAL_SEGMENTS	48
 
 static const char *s_LevyePortalTextureNames[LEVYE_PORTAL_VIEWS] = { "_rt_LevyePortal0", "_rt_LevyePortal1" };
@@ -751,6 +763,10 @@ void C_LevyePortal::OnDataChanged( DataUpdateType_t type )
 void C_LevyePortal::ClientThink( void )
 {
 	if ( !levye_portal_light.GetBool() )
+		return;
+
+	// The engine has only a few dynamic lights for everything: only portals near the camera get one.
+	if ( GetAbsOrigin().DistToSqr( MainViewOrigin() ) > LEVYE_PORTAL_LIGHT_RANGE * LEVYE_PORTAL_LIGHT_RANGE )
 		return;
 
 	// A soft colored glow on the walls around it.

@@ -282,7 +282,7 @@ bool CLevyeProjectile::GetPortalSpot( Vector &vecHit, Vector &vecNormal )
 
 void CLevyeProjectile::Spawn( void )
 {
-	LevyeMark( "mermi" );
+	LevyeMark( "projectile" );
 	Precache();
 
 	SetModel( LEVYE_MODEL );
@@ -698,7 +698,7 @@ void CLevyeProjectile::ReturnThink( void )
 	{
 		if ( pWeapon->IsThrown() )
 		{
-			pWeapon->OnLevyeCaught();
+			pWeapon->DoCatch();
 		}
 		UTIL_Remove( this );
 		return;
@@ -851,6 +851,7 @@ CWeaponCrowbar::CWeaponCrowbar( void )
 	m_flCatchTime = 0.0f;
 #ifndef CLIENT_DLL
 	m_iNextPortal = LEVYE_PORTAL_BLUE;
+	m_flNextPortalTry = 0.0f;
 #endif
 }
 
@@ -980,7 +981,7 @@ void CWeaponCrowbar::ReleaseThrow( void )
 	if ( prediction->IsFirstTimePredicted() )
 #endif
 	{
-		LevyeMark( "birakti" );
+		LevyeMark( "release" );
 	}
 
 #ifndef CLIENT_DLL
@@ -1010,7 +1011,7 @@ void CWeaponCrowbar::ReleaseThrow( void )
 	m_hProjectile = CLevyeProjectile::Create( trStart.endpos, vecDir, pOwner, this );
 	if ( m_hProjectile == NULL )
 	{
-		OnLevyeCaught();
+		DoCatch();
 	}
 #endif
 }
@@ -1022,7 +1023,7 @@ void CWeaponCrowbar::StartRecall( void )
 	if ( pLevye == NULL )
 	{
 		// Lost it (fell out of the world): just hand it back.
-		OnLevyeCaught();
+		DoCatch();
 		return;
 	}
 
@@ -1042,6 +1043,10 @@ void CWeaponCrowbar::OpenPortal( void )
 	CBasePlayer *pOwner = ToBasePlayer( GetOwner() );
 	CLevyeProjectile *pLevye = static_cast<CLevyeProjectile *>( m_hProjectile.Get() );
 	if ( pOwner == NULL || pLevye == NULL || !m_bAnchored )
+		return;
+
+	// A search tries hundreds of spots: after a failure, clicking again waits a moment.
+	if ( gpGlobals->curtime < m_flNextPortalTry )
 		return;
 
 	int nColor = m_iNextPortal;
@@ -1065,6 +1070,7 @@ void CWeaponCrowbar::OpenPortal( void )
 		pLevye->EmitSound( "Weapon_PhysCannon.DryFire" );
 		CDisablePredictionFiltering disabler;
 		g_pEffects->Sparks( pLevye->GetAbsOrigin() );
+		m_flNextPortalTry = gpGlobals->curtime + 0.5f;
 		return;
 	}
 
@@ -1141,11 +1147,6 @@ void CWeaponCrowbar::EndPull( void )
 {
 	m_iPullState = LEVYE_PULL_NONE;
 	m_flPullDeadline = 0.0f;
-}
-
-void CWeaponCrowbar::CatchFromPull( void )
-{
-	DoCatch();
 }
 
 //-----------------------------------------------------------------------------
@@ -1237,7 +1238,7 @@ void CWeaponCrowbar::PullThink( CBasePlayer *pOwner )
 					vecVel *= 250.0f;
 				}
 				pOwner->SetAbsVelocity( vecVel );
-				CatchFromPull();
+				DoCatch();
 			}
 			else
 			{
@@ -1288,7 +1289,7 @@ void CWeaponCrowbar::PullThink( CBasePlayer *pOwner )
 
 		pOwner->SetAbsVelocity( vecFwd * 220.0f + vecOut * 120.0f + Vector( 0, 0, levye_jump_off.GetFloat() ) );
 		WeaponSound( SINGLE );
-		CatchFromPull();
+		DoCatch();
 		return;
 	}
 
@@ -1298,7 +1299,7 @@ void CWeaponCrowbar::PullThink( CBasePlayer *pOwner )
 		Vector vecOut = m_vecAnchorNormal.Get();
 		vecOut.z = 0.0f;
 		pOwner->SetAbsVelocity( vecOut * 60.0f );
-		CatchFromPull();
+		DoCatch();
 		return;
 	}
 
@@ -1342,12 +1343,6 @@ bool CWeaponCrowbar::Holster( CBaseCombatWeapon *pSwitchingTo )
 }
 
 #ifndef CLIENT_DLL
-void CWeaponCrowbar::OnLevyeCaught( void )
-{
-	// Server-only fallback (projectile lost, crowbar holstered): not predicted.
-	DoCatch();
-}
-
 void CWeaponCrowbar::SetAnchor( const Vector &vecPos, const Vector &vecNormal )
 {
 	m_bAnchored = true;
@@ -1457,7 +1452,7 @@ CON_COMMAND_F( levye_aim, "levye_aim <pitch> <yaw> [x y z]: turn the player, and
 	pPlayer->SnapEyeAngles( QAngle( atof( args[1] ), atof( args[2] ), 0 ) );
 }
 
-CON_COMMAND( levye_info, "State of the player, the crowbars and the portals" )
+CON_COMMAND_F( levye_info, "State of the player, the crowbars and the portals (for testing)", FCVAR_CHEAT )
 {
 	CBasePlayer *pPlayer = LevyeTestPlayer();
 	if ( pPlayer )

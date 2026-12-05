@@ -102,8 +102,9 @@ bool LevyePortal_FindPlacement( const Vector &vecHit, const Vector &vecNormal, c
 // Called after every player command on the server: walks the player through a portal.
 void LevyePortal_PlayerPostThink( CBasePlayer *pPlayer );
 
-// Called while a player's PVS is built: adds the space in front of every portal.
-void LevyePortal_AddToPVS( void );
+// Called while a player's PVS is built: adds the space in front of the exit of every
+// portal the player can see.
+void LevyePortal_AddToPVS( const unsigned char *pvs, int pvssize );
 #endif
 
 #endif // LEVYE_PORTAL_H

@@ -6,3 +6,5 @@ maps/*.lin
 maps/tools/*
 !maps/tools/gameinfo.txt
 dist/
+# Written by maps/levye_parkour.py on every scripts\build_map.cmd run.
+maps/levye_parkour.vmf

@@ -628,7 +628,7 @@ void CHL2MP_Player::PostThink( void )
 void CHL2MP_Player::SetupVisibility( CBaseEntity *pViewEntity, unsigned char *pvs, int pvssize )
 {
 	BaseClass::SetupVisibility( pViewEntity, pvs, pvssize );
-	LevyePortal_AddToPVS();
+	LevyePortal_AddToPVS( pvs, pvssize );
 }
 
 void CHL2MP_Player::PlayerDeathThink()

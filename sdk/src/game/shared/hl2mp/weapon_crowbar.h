@@ -75,9 +75,6 @@ public:
 
 	virtual void	UpdateOnRemove( void );
 
-	// Called by the flying crowbar when it reaches the hand again.
-	void		OnLevyeCaught( void );
-
 	// The thrown crowbar reports where it is stuck, so the client can predict the pull.
 	void		SetAnchor( const Vector &vecPos, const Vector &vecNormal );
 	void		ClearAnchor( CBaseEntity *pFrom );
@@ -94,13 +91,15 @@ public:
 	void		StartPull( void );
 	void		OpenPortal( void );		// middle click: a portal where it is stuck, then recall
 
+	// Back in the hand: from the weapon's own predicted catch, and from the flying crowbar
+	// on the server when that did not happen (crowbar holstered, projectile lost).
+	void		DoCatch( void );
+
 private:
 	void		ReleaseThrow( void );
 
 	void		PullThink( CBasePlayer *pOwner );
 	void		EndPull( void );
-	void		CatchFromPull( void );
-	void		DoCatch( void );
 	Vector		GetPullTarget( void ) const;
 	bool		AnchorIsFloor( void ) const { return m_vecAnchorNormal.Get().z > 0.7f; }
 
@@ -118,6 +117,7 @@ private:
 	EHANDLE		m_hProjectile;
 	EHANDLE		m_hPortals[2];		// blue, orange (levye_portal)
 	int			m_iNextPortal;		// the color the next one opens in
+	float		m_flNextPortalTry;	// after a failed portal, the next search waits until then
 #endif
 };
 
