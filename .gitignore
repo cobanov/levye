@@ -5,3 +5,4 @@ maps/*.prt
 maps/*.lin
 maps/tools/*
 !maps/tools/gameinfo.txt
+dist/

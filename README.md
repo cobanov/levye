@@ -1,83 +1,104 @@
-# levye
+# Levye
 
-Half-Life 2 (Source SDK 2013, HL2MP) modu: levyeyi God of War'daki balta gibi fırlatıp geri çağırmak,
-Sekiro gibi kendini saplandığı yere çekmek, saplandığı yerde portal açmak.
+A Half-Life 2: Deathmatch mod built on Source SDK 2013 around one weapon: a crowbar you can throw. Throw it and
+call it back like an axe, pull yourself to wherever it sticks, hang from walls, and open a pair of portals where
+it lands. *Levye* is Turkish for crowbar.
 
-## Yapı
+## Install
 
-- `sdk/`: Valve'ın [source-sdk-2013](https://github.com/ValveSoftware/source-sdk-2013) deposunda değiştirdiğimiz dosyalar, aynı yollarda. Taban commit `SDK_COMMIT`'te.
-- `scripts/sync.sh`: `sdk/`'yi choso'daki SDK klonuna (`C:\Users\cobanov\levye\sdk`) kopyalar.
-- `scripts/build.cmd`: choso'da repo klonundan çalıştırılır; önce `sdk/`'yi SDK klonuna kopyalar, sonra her seferinde
-  VPC ile `game.sln` üretip Release x64 derler (VPC, değişmeyen proje betiklerini atladığı için yeni dosyalar görünmüyordu).
-  Oyun açıksa DLL'ler kilitli kalır ve derleme sonunda kopyalama düşer: önce oyunu kapat.
+1. In Steam, install **Source SDK Base 2013 Multiplayer** (free, under Library → Tools).
+2. Download `levye.zip` from the [latest release](https://github.com/cobanov/levye/releases/latest) and extract it
+   into `Steam\steamapps\sourcemods\`, so that you end up with `sourcemods\levye\gameinfo.txt`.
+3. Restart Steam. **Levye** shows up in your library.
+4. Start it, choose **Create Server**, pick a map (`levye_parkour` to learn the moves) and start.
 
-Çalıştırmak için choso'da Steam'den **Source SDK Base 2013 Multiplayer** (ücretsiz, Araçlar) kurulu olmalı.
+Windows, 64-bit.
 
-## Kontroller
+## Controls
 
-Silah olarak yalnız levye ve tabanca var: oyuncu ikisiyle doğar, haritadaki öbür silahlar ve onların
-cephanesi kaldırılır (tabanca cephanesi, can ve zırh kalır).
+| Input | When | What it does |
+|---|---|---|
+| Left click | crowbar in hand | Normal crowbar swing |
+| Right click | crowbar in hand | Throw it. It spins, hurts what it hits and sticks in walls hook first; off a body it bounces to the floor |
+| Right click or R | crowbar out | Call it back. It flies back in an arc and hits anything in the way |
+| Left click | crowbar stuck | Pull yourself to it. On the floor you run over it and pick it up; on a wall or ceiling you hang from it |
+| Space | hanging | Tear it out and jump off the way you look (to climb) |
+| Ctrl, right click or R | hanging | Let go and drop, crowbar in hand |
+| Middle click | crowbar stuck | Open a portal there; the crowbar comes back. Blue first, then orange; a third replaces the oldest |
 
-- Sol tık: normal levye vuruşu.
-- Sağ tık: levyeyi fırlat. Dönerek uçar, çarptığına hasar verir, kanca ucuyla duvara saplanır; canlıya çarparsa sekip yere düşer.
-- Levye dışarıdayken sağ tık ya da R: geri çağır. Yay çizerek döner, yolundakilere vurur, ele oturur.
-- Levye saplıyken sol tık: kendini levyeye çek (Sekiro).
-  - Yerdeyse ya da alçaktaysa yanına varıp levyeyi alırsın.
-  - Duvarda ya da tavandaysa ona asılı kalırsın. Space: levyeyi söküp baktığın yöne sıçra (tırmanmak için).
-    Ctrl, sağ tık ya da R: levyeyle birlikte bırak, aşağı düş.
-- Levye saplıyken orta tık: saplandığı düz yüzeyde portal aç, levye ele döner. İlki mavi, sonraki turuncu;
-  üçüncüsü en eskisinin yerine geçer. Yüzey portala yetmiyorsa (kenar, eğim, cam, kapı, önünde tavan ya da eşya)
-  kuru bir tık ve kıvılcım: levye yerinde kalır. Yer bulmak için saplandığı noktanın çevresinde biraz kaydırır.
-  - Yürüyerek, zıplayarak ya da düşerek birine girersin, öbüründen çıkarsın; hız ve bakış portalla döner.
-  - Portalın içinden öbür tarafı görürsün.
-  - Duvardan girip yerdeki portaldan yavaş çıkarsan biraz yukarı fırlayıp baktığın yana adım atarsın,
-    yoksa geri düşüp döngüye girerdin.
+Portals:
 
-## Parkur haritası
+- Walk, jump or fall into one and you come out of the other, with your speed and view turned to match.
+- You see the other side through each one.
+- They need a flat world surface. On an edge, a slope, glass, a door, or with something right in front, you get a
+  dry click and a spark and the crowbar stays where it is. The portal slides a little around the crowbar to find room.
+- Out of a floor portal at low speed you pop up and step aside, so you do not drop straight back in.
 
-`changelevel levye_parkur`: bir çukurun üstünde, her biri bir hareketi isteyen istasyonlar. Girince ekrana ne
-yapacağın yazılır; çukura düşen, düştüğü istasyonun başına döner.
+Only the crowbar and the pistol exist: you spawn with both, and every other weapon and its ammo is removed from the
+map. `levye_pistol_only 0` brings back the stock HL2MP loadout.
 
-1. Boşluk: 640 birimlik çukur, karşı platforma at ve çekil.
-2. Kule: 768 birimlik duvar. Yükseğe at, çekil, asıl; Space ile sıçra, havadayken üste at ve çekil.
-3. Sütunlar: farklı yükseklikte beş dar sütun; senden yüksek olanın yalnız yanı görünür, ona da kuledeki gibi tırman.
-4. Portal: çukurdan göğe kadar duvar. Yarığından levye geçer, sen geçemezsin (32 birim, çömelmek 36 ister):
-   levyeyi öbür yandaki duvara at, orta tık; sonra bu duvara at, orta tık, içine yürü.
-5. Bitiş: turuncu levha başa götürür.
+## Maps
 
-Harita `maps/levye_parkur.py` ile üretilir (yalnız eksenle hizalı kutular). Değiştirdikten sonra choso'da
-`scripts\build_map.cmd`: VMF'yi yazar, vbsp/vvis/vrad ile derler, .bsp'yi `sdk/game/mod_hl2mp/maps`'e ve oyuna koyar.
-Derleyiciler modun appid arama yollarını reddettiği için kendi `maps/tools/gameinfo.txt`'lerini kullanır;
-SDK Base 2013 MP araç malzemeleriyle (nodraw, sky, trigger) gelmediği için onlar `materials/tools`'ta.
-Harita oyunda açıkken .bsp değiştirilmez: önce başka haritaya geç.
+- **levye_parkour**: a course over a pit, one station per move. Each station tells you what to do as you walk in,
+  and a fall puts you back at its start.
+  1. Gap: throw onto the far platform and pull across.
+  2. Tower: a 768-unit wall. Throw high, pull, hang; Space to jump off, then throw onto the top in mid-air and pull.
+  3. Pillars: five narrow pillars at different heights. For one above you, only its side is in view: climb it like the tower.
+  4. Portal wall: from the pit to the sky, with a slit the crowbar fits through and you do not. Throw it through,
+     middle click; then throw it at this side of the wall, middle click, and walk in.
+  5. Finish: the orange pad takes you back to the start.
+- **dm_lockdown**: the HL2MP map that comes with the SDK.
 
-## Konsol ayarları (sunucu)
+To switch maps, go back to the main menu and use **Create Server** again, or open the console and type
+`map levye_parkour` or `map dm_lockdown`. The console key (`~`) works once **Options → Keyboard → Advanced →
+Enable developer console** is on.
 
-`levye_throw_speed`, `levye_throw_gravity`, `levye_throw_damage`, `levye_throw_force`,
-`levye_return_damage`, `levye_return_speed`, `levye_return_curve`, `levye_spin`,
-model yönü için `levye_roll_offset`, `levye_stick_pitch`, `levye_stick_depth`, `levye_rest_pitch`.
-Çekilme (istemciyle paylaşılan): `levye_pull_speed`, `levye_jump_off`.
-Silahlar: `levye_pistol_only 0` HL2MP'nin özgün silahlarını geri getirir (sonraki doğuşta ve harita yüklenişinde).
-Efektler: `levye_fx 0` iz, parıltı ve ışık patlamalarını kapatır (atış turuncu, dönüş mavi).
-Ölçüm: `levye_hitch_ms 25` bu kadar ms'yi aşan kareleri ve atış anlarını konsola yazar.
-Portal: `levye_portal_debug 1` portal açılamayınca nedenini (hangi örnek, hangi kontrol) konsola yazar,
-`2` her karede giriş kararını da yazar (oyuncu komutlarında çalıştığı için RCON'a değil konsola düşer:
-`con_logfile` ile dosyaya al). İstemci: `levye_portal_view 0` içinden görüntüyü kapatır (düz renk),
-`levye_portal_light 0` portalların renkli ışığını kapatır.
+## Console variables
 
-`sdk/game/mod_hl2mp/cfg/autoexec.cfg` her açılışta `cl_updaterate 66`, `cl_interp_ratio 1` kurar:
-varsayılan 20 güncelleme ve 100 ms ara değerlemeyle levye geç beliriyor ve kesik kesik dönüyordu.
-Orta tıkı da `+attack3`'e bağlar.
+Server: `levye_throw_speed`, `levye_throw_gravity`, `levye_throw_damage`, `levye_throw_force`,
+`levye_return_damage`, `levye_return_speed`, `levye_return_curve`, `levye_spin`, and for the model's pose
+`levye_roll_offset`, `levye_stick_pitch`, `levye_stick_depth`, `levye_rest_pitch`.
+Shared with the client: `levye_pull_speed`, `levye_jump_off`.
+`levye_fx 0` turns off the trail, glow and light flashes. `levye_pistol_only 0` restores the stock weapons.
+`levye_portal_debug 1` prints why a portal could not open; `2` also prints the enter decision every tick
+(that runs inside player commands, so use `con_logfile` to catch it).
+Client: `levye_portal_view 0` draws portals flat, `levye_portal_light 0` turns off their coloured light.
+`levye_hitch_ms 25` prints frames slower than 25 ms and the throw and catch moments.
 
-## Test komutları (sv_cheats 1)
+`cfg/autoexec.cfg` sets `cl_updaterate 66` and `cl_interp_ratio 1` (at the default 20 updates and 100 ms of
+interpolation the crowbar showed up late and spun in steps) and binds the middle mouse button to `+attack3`.
 
-RCON'dan da çalışırlar (komutu veren oyuncu yoksa 1 numaralı oyuncuyu kullanırlar):
-`levye_test` (fırlat / geri çağır), `levye_pull` (saplı levyeye çekil), `levye_portal` (saplı levyenin yerinde
-portal aç), `levye_aim <pitch> <yaw> [x y z]` (çevir, ışınla), `levye_info` (oyuncu, levye, çekilme ve portallar).
-RCON'dan `+forward` / `-forward` da yürütür.
+## Building from source
 
-choso'da: `scripts/choso/rcon.py` yerel RCON istemcisi (PATH'teki `python` bozuk bir uv yönlendiricisi, tam yolla çalıştır:
-`%LOCALAPPDATA%\Programs\Python\Python313\python.exe -I rcon.py ...`); `levye-shot` görevi oyun penceresinin görüntüsünü
-`levye\shot.png`'ye alır; `levye-input` görevi `levye\input.txt`'deki adımları (rclick, lclick, mclick, key 0x20,
-hold 0x57 800, sleep 500) gerçek girdi olarak oyuna gönderir; `levye-burst` aynı adımlardan sonra seri kare alır (`burst_00.png`..,
-sayı ve aralık `levye\burst.txt`'de).
+Windows, with Source SDK Base 2013 Multiplayer, Visual Studio 2022 (or its Build Tools) with the C++ workload,
+and Python 3.13 or later.
+
+```bat
+git clone https://github.com/ValveSoftware/source-sdk-2013 sdk
+git -C sdk checkout <commit in SDK_COMMIT>
+git clone https://github.com/cobanov/levye repo
+repo\scripts\build.cmd
+repo\scripts\build_map.cmd
+repo\scripts\package.cmd
+```
+
+- `sdk/` holds only the Source SDK files Levye adds or changes, at their SDK paths. `build.cmd` copies it over
+  the SDK checkout (`..\sdk` by default, or `LEVYE_SDK`), generates the solution with VPC and builds Release x64.
+  Close the game first, or the DLLs stay locked.
+- `maps/levye_parkour.py` writes the map as a VMF (axis-aligned boxes only). `build_map.cmd` runs it and compiles
+  with the vbsp, vvis and vrad that come with Source SDK Base. Those tools refuse the mod's Steam search paths,
+  so they read `maps/tools/gameinfo.txt` instead, and SDK Base has no tool materials (nodraw, sky, trigger), so
+  they are in `sdk/game/mod_hl2mp/materials/tools`.
+- `package.cmd` puts together `dist/levye` and `dist/levye.zip`, the folder that goes into `sourcemods`.
+
+To run a build without installing it: `sdk\game\mod_hl2mp_win64.exe -window -novid +map levye_parkour`.
+
+Test commands (need `sv_cheats 1`; from a server console they act on player 1): `levye_test` throws or calls
+back, `levye_pull` pulls to the stuck crowbar, `levye_portal` opens a portal there, `levye_aim <pitch> <yaw>
+[x y z]` turns and optionally teleports the player, and `levye_info` prints the player, crowbar and portal state.
+
+## License
+
+The files under `sdk/` are modified Source SDK 2013 files and come under Valve's
+[SOURCE 1 SDK LICENSE](https://github.com/ValveSoftware/source-sdk-2013/blob/master/LICENSE), which allows
+non-commercial use.

@@ -1,0 +1,56 @@
+"GameInfo"
+{
+	game	"Levye"
+	title	"LEVYE"
+	type	multiplayer_only
+	nomodels 0
+	nohimodel 1
+	nocrosshair 1
+	supportsvr	1
+	hidden_maps
+	{
+		"test_speakers"		1
+		"test_hardware"		1
+	}
+
+	FileSystem
+	{
+		SteamAppId				243750
+
+		// |gameinfo_path| is this folder, wherever it is installed (the SDK's game\mod_hl2mp
+		// while developing, Steam\steamapps\sourcemods\levye for players). The rest is
+		// Half-Life 2 and HL2: Deathmatch content from Source SDK Base 2013 Multiplayer.
+		SearchPaths
+		{
+			game+mod			|gameinfo_path|custom/*
+
+			mod+mod_write		|gameinfo_path|.
+			game+game_write		|gameinfo_path|.
+			default_write_path	|gameinfo_path|.
+			gamebin				|gameinfo_path|bin
+
+			game+mod			|appid_243750|hl2mp/hl2mp_english.vpk
+			game+mod			|appid_243750|hl2mp/hl2mp_pak.vpk
+
+			game				|appid_243750|hl2_complete/hl2_complete_textures.vpk
+			game				|appid_243750|hl2_complete/hl2_complete_sound_vo_english.vpk
+			game				|appid_243750|hl2_complete/hl2_complete_sound_misc.vpk
+			game				|appid_243750|hl2_complete/hl2_complete_misc.vpk
+
+			game				|appid_243750|hl2/hl2_textures.vpk
+			game				|appid_243750|hl2/hl2_sound_vo_english.vpk
+			game				|appid_243750|hl2/hl2_sound_misc.vpk
+			game				|appid_243750|hl2/hl2_misc.vpk
+
+			platform			|appid_243750|platform/platform_misc.vpk
+
+			game				|appid_243750|hl2mp
+
+			game				|appid_243750|hl2_complete
+			game				|appid_243750|hl2
+			platform			|appid_243750|platform
+
+			game+download		|gameinfo_path|download
+		}
+	}
+}

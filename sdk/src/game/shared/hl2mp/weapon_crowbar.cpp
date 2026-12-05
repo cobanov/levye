@@ -58,12 +58,12 @@
 #define LEVYE_HANG_SIDE		12.0f	// and this far to its left
 
 // The pull moves the player, which the client predicts, so these are replicated.
-ConVar levye_pull_speed( "levye_pull_speed", "1300", FCVAR_REPLICATED, "Levyeye cekilme hizi (birim/sn)" );
-ConVar levye_jump_off( "levye_jump_off", "400", FCVAR_REPLICATED, "Asiliyken ziplayinca yukari hiz" );
+ConVar levye_pull_speed( "levye_pull_speed", "1300", FCVAR_REPLICATED, "Speed of the pull to the stuck crowbar (units/s)" );
+ConVar levye_jump_off( "levye_jump_off", "400", FCVAR_REPLICATED, "Upward speed when jumping off while hanging" );
 
 // Frame time probe: set it on the server (replicated) and frames longer than this
 // many ms are printed to the console together with the throw/catch moments.
-ConVar levye_hitch_ms( "levye_hitch_ms", "0", FCVAR_REPLICATED, "Bu kadar ms'den uzun kareleri ve levye olaylarini konsola yaz (0: kapali)" );
+ConVar levye_hitch_ms( "levye_hitch_ms", "0", FCVAR_REPLICATED, "Print frames longer than this many ms, and crowbar events, to the console (0: off)" );
 
 static void LevyeMark( const char *pszEvent )
 {
@@ -94,7 +94,7 @@ public:
 		float flMs = gpGlobals->absoluteframetime * 1000.0f;
 		if ( flMs > flLimit )
 		{
-			Msg( "[levye] kare %.1f ms t=%.3f\n", flMs, Plat_FloatTime() );
+			Msg( "[levye] frame %.1f ms t=%.3f\n", flMs, Plat_FloatTime() );
 		}
 	}
 };
@@ -107,19 +107,19 @@ static CLevyeHitchProbe s_LevyeHitchProbe;
 //-----------------------------------------------------------------------------
 // Tuning. Server side, change them live from the console.
 //-----------------------------------------------------------------------------
-ConVar levye_throw_speed( "levye_throw_speed", "1800", FCVAR_NONE, "Firlatilan levyenin hizi (birim/sn)" );
-ConVar levye_throw_gravity( "levye_throw_gravity", "0.2", FCVAR_NONE, "Ucan levyenin yercekimi carpani" );
-ConVar levye_throw_damage( "levye_throw_damage", "75", FCVAR_NONE, "Firlatilan levyenin hasari" );
-ConVar levye_throw_force( "levye_throw_force", "1.5", FCVAR_NONE, "Isabette itme kuvveti carpani" );
-ConVar levye_return_damage( "levye_return_damage", "40", FCVAR_NONE, "Geri donerken yoldakilere verdigi hasar" );
-ConVar levye_return_speed( "levye_return_speed", "1800", FCVAR_NONE, "Geri donus hizi (birim/sn, sureyi belirler)" );
-ConVar levye_return_curve( "levye_return_curve", "0.3", FCVAR_NONE, "Donus yayinin yana sapmasi (mesafenin orani)" );
-ConVar levye_spin( "levye_spin", "1440", FCVAR_NONE, "Donme hizi (derece/sn)" );
-ConVar levye_roll_offset( "levye_roll_offset", "0", FCVAR_NONE, "Modelin uzun ekseni icin roll duzeltmesi" );
-ConVar levye_stick_pitch( "levye_stick_pitch", "180", FCVAR_NONE, "Saplaninca eklenen pitch (180: kanca ucu duvarda, duz sap disarida)" );
-ConVar levye_stick_depth( "levye_stick_depth", "-8", FCVAR_NONE, "Saplaninca ucus yonunde ileri kaydirma (birim; -8 ile kancanin ~8 birimi gomulu)" );
-ConVar levye_rest_pitch( "levye_rest_pitch", "0", FCVAR_NONE, "Yere dusunce yatis pitch'i" );
-ConVar levye_fx( "levye_fx", "1", FCVAR_NONE, "Levye efektleri: iz, parilti, isik patlamalari (0: kapali)" );
+ConVar levye_throw_speed( "levye_throw_speed", "1800", FCVAR_NONE, "Speed of the thrown crowbar (units/s)" );
+ConVar levye_throw_gravity( "levye_throw_gravity", "0.2", FCVAR_NONE, "Gravity multiplier for the flying crowbar" );
+ConVar levye_throw_damage( "levye_throw_damage", "75", FCVAR_NONE, "Damage of the thrown crowbar" );
+ConVar levye_throw_force( "levye_throw_force", "1.5", FCVAR_NONE, "Push force multiplier on a hit" );
+ConVar levye_return_damage( "levye_return_damage", "40", FCVAR_NONE, "Damage to anything in the way while it flies back" );
+ConVar levye_return_speed( "levye_return_speed", "1800", FCVAR_NONE, "Return speed (units/s, sets how long it takes)" );
+ConVar levye_return_curve( "levye_return_curve", "0.3", FCVAR_NONE, "Sideways bend of the return arc (fraction of the distance)" );
+ConVar levye_spin( "levye_spin", "1440", FCVAR_NONE, "Spin speed (degrees/s)" );
+ConVar levye_roll_offset( "levye_roll_offset", "0", FCVAR_NONE, "Roll correction for the model's long axis" );
+ConVar levye_stick_pitch( "levye_stick_pitch", "180", FCVAR_NONE, "Pitch added when it sticks (180: hook end in the wall, straight end out)" );
+ConVar levye_stick_depth( "levye_stick_depth", "-8", FCVAR_NONE, "Shift along the flight direction when it sticks (units; -8 buries ~8 units of the hook)" );
+ConVar levye_rest_pitch( "levye_rest_pitch", "0", FCVAR_NONE, "Pitch it lies at after falling to the floor" );
+ConVar levye_fx( "levye_fx", "1", FCVAR_NONE, "Crowbar effects: trail, glow, light flashes (0: off)" );
 
 #define LEVYE_TRAIL_SPRITE	"sprites/laserbeam.vmt"
 #define LEVYE_GLOW_SPRITE	"sprites/light_glow02_add.vmt"
@@ -1397,13 +1397,13 @@ static CBasePlayer *LevyeTestPlayer( void )
 	return pPlayer ? pPlayer : UTIL_PlayerByIndex( 1 );
 }
 
-CON_COMMAND_F( levye_test, "Levyeyi firlat; firlatilmissa geri cagir (test icin)", FCVAR_CHEAT )
+CON_COMMAND_F( levye_test, "Throw the crowbar, or call it back if it is out (for testing)", FCVAR_CHEAT )
 {
 	CBasePlayer *pPlayer = LevyeTestPlayer();
 	CWeaponCrowbar *pCrowbar = pPlayer ? dynamic_cast<CWeaponCrowbar *>( pPlayer->GetActiveWeapon() ) : NULL;
 	if ( !pCrowbar )
 	{
-		Msg( "levye_test: elde levye yok\n" );
+		Msg( "levye_test: no crowbar in hand\n" );
 		return;
 	}
 
@@ -1413,33 +1413,33 @@ CON_COMMAND_F( levye_test, "Levyeyi firlat; firlatilmissa geri cagir (test icin)
 		pCrowbar->StartThrow();
 }
 
-CON_COMMAND_F( levye_pull, "Saplanmis levyeye cekil (test icin)", FCVAR_CHEAT )
+CON_COMMAND_F( levye_pull, "Pull yourself to the stuck crowbar (for testing)", FCVAR_CHEAT )
 {
 	CBasePlayer *pPlayer = LevyeTestPlayer();
 	CWeaponCrowbar *pCrowbar = pPlayer ? dynamic_cast<CWeaponCrowbar *>( pPlayer->GetActiveWeapon() ) : NULL;
 	if ( !pCrowbar || !pCrowbar->IsAnchored() )
 	{
-		Msg( "levye_pull: saplanmis levye yok\n" );
+		Msg( "levye_pull: no stuck crowbar\n" );
 		return;
 	}
 
 	pCrowbar->StartPull();
 }
 
-CON_COMMAND_F( levye_portal, "Saplanmis levyenin yerinde portal ac (test icin)", FCVAR_CHEAT )
+CON_COMMAND_F( levye_portal, "Open a portal where the crowbar is stuck (for testing)", FCVAR_CHEAT )
 {
 	CBasePlayer *pPlayer = LevyeTestPlayer();
 	CWeaponCrowbar *pCrowbar = pPlayer ? dynamic_cast<CWeaponCrowbar *>( pPlayer->GetActiveWeapon() ) : NULL;
 	if ( !pCrowbar || !pCrowbar->IsAnchored() )
 	{
-		Msg( "levye_portal: saplanmis levye yok\n" );
+		Msg( "levye_portal: no stuck crowbar\n" );
 		return;
 	}
 
 	pCrowbar->OpenPortal();
 }
 
-CON_COMMAND_F( levye_aim, "levye_aim <pitch> <yaw> [x y z]: oyuncuyu cevir, istenirse isinla", FCVAR_CHEAT )
+CON_COMMAND_F( levye_aim, "levye_aim <pitch> <yaw> [x y z]: turn the player, and teleport if a position is given", FCVAR_CHEAT )
 {
 	CBasePlayer *pPlayer = LevyeTestPlayer();
 	if ( !pPlayer || args.ArgC() < 3 )
@@ -1457,7 +1457,7 @@ CON_COMMAND_F( levye_aim, "levye_aim <pitch> <yaw> [x y z]: oyuncuyu cevir, iste
 	pPlayer->SnapEyeAngles( QAngle( atof( args[1] ), atof( args[2] ), 0 ) );
 }
 
-CON_COMMAND( levye_info, "Oyuncunun ve ucan levyelerin durumu" )
+CON_COMMAND( levye_info, "State of the player, the crowbars and the portals" )
 {
 	CBasePlayer *pPlayer = LevyeTestPlayer();
 	if ( pPlayer )
@@ -1502,7 +1502,7 @@ CON_COMMAND( levye_info, "Oyuncunun ve ucan levyelerin durumu" )
 		Vector f;
 		pPortal->GetBasis( &f, NULL, NULL );
 		Msg( "levye_portal #%d %s origin (%.0f %.0f %.0f) angles (%.0f %.0f %.0f) normal (%.2f %.2f %.2f) linked #%d\n",
-			pPortal->entindex(), pPortal->GetColorIndex() == LEVYE_PORTAL_BLUE ? "mavi" : "turuncu",
+			pPortal->entindex(), pPortal->GetColorIndex() == LEVYE_PORTAL_BLUE ? "blue" : "orange",
 			o.x, o.y, o.z, a.x, a.y, a.z, f.x, f.y, f.z, pPortal->GetLinked() ? pPortal->GetLinked()->entindex() : -1 );
 	}
 }

@@ -208,7 +208,7 @@ void CLevyePortal::Fizzle( void )
 	UTIL_Remove( this );
 }
 
-ConVar levye_portal_debug( "levye_portal_debug", "0", FCVAR_GAMEDLL, "Portal acilamayinca nedenini konsola yaz" );
+ConVar levye_portal_debug( "levye_portal_debug", "0", FCVAR_GAMEDLL, "1: print why a portal cannot open. 2: also print the enter decision every tick" );
 
 enum LevyeFit_t
 {
@@ -227,7 +227,7 @@ enum LevyeFit_t
 
 static const char *s_LevyeFitNames[LEVYE_FIT_COUNT] =
 {
-	"ok", "kenar", "icinde", "egik", "basamak", "gok/nodraw", "cam/izgara", "dunya degil", "onu kapali", "oburuyle ust uste"
+	"ok", "edge", "inside", "not flat", "step", "sky/nodraw", "glass/grate", "not world", "covered", "overlaps other"
 };
 
 static void LevyeFitReport( const char *pszWhat, const Vector &vecStart, const trace_t &tr )
@@ -647,8 +647,8 @@ void LevyePortal_AddToPVS( void )
 //-----------------------------------------------------------------------------
 // Client: drawing the oval, and the view through it
 //-----------------------------------------------------------------------------
-ConVar levye_portal_view( "levye_portal_view", "1", FCVAR_ARCHIVE, "Portalin icinden obur tarafi goster (0: duz renk)" );
-ConVar levye_portal_light( "levye_portal_light", "1", FCVAR_ARCHIVE, "Portallar cevreye renkli isik versin" );
+ConVar levye_portal_view( "levye_portal_view", "1", FCVAR_ARCHIVE, "Show the other side through each portal (0: flat colour)" );
+ConVar levye_portal_light( "levye_portal_light", "1", FCVAR_ARCHIVE, "Portals cast coloured light on their surroundings" );
 
 #define LEVYE_PORTAL_VIEWS		2
 #define LEVYE_PORTAL_SEGMENTS	48

@@ -1,4 +1,4 @@
-"""Writes levye_parkur.vmf beside this file: a parkour course for the throwable crowbar and portals.
+"""Writes levye_parkour.vmf beside this file: a parkour course for the throwable crowbar and portals.
 
 The course runs along +X over a pit, one station per move:
 
@@ -16,7 +16,7 @@ Units are Hammer units; every brush is an axis-aligned box. Run scripts/build_ma
 """
 import pathlib
 
-OUT = pathlib.Path(__file__).with_name("levye_parkur.vmf")
+OUT = pathlib.Path(__file__).with_name("levye_parkour.vmf")
 
 NODRAW = "TOOLS/TOOLSNODRAW"
 SKY = "TOOLS/TOOLSSKYBOX"
@@ -190,19 +190,19 @@ trigger("trigger_teleport", (PAD_BOX[0], PAD_BOX[1], PAD_BOX[2], PAD_BOX[3], 772
 
 # --- Hints ------------------------------------------------------------------------------------
 hint("hint_s0", (0, -320, 512, 320, 0, 128),
-     ["LEVYE PARKURU",
-      "Sağ tık: levyeyi at. Levye saplıyken sol tık: kendini ona çek."])
+     ["LEVYE PARKOUR",
+      "Right click: throw the crowbar. Left click while it is stuck: pull yourself to it."])
 hint("hint_s1", (1152, -320, 1600, 320, 0, 128),
-     ["Duvarın üst kısmına at, çekil, asılı kal.",
-      "Asılıyken Space: sıçra. Havadayken üste at ve çekil."])
+     ["Throw it high on the wall, pull, and hang.",
+      "While hanging, Space: jump off. In the air, throw it onto the top and pull."])
 hint("hint_s3", (1664, -320, 2176, 320, 768, 896),
-     ["Sütunlar: at, çekil, sıradakine geç."])
+     ["Pillars: throw, pull, on to the next."])
 hint("hint_s4", (4736, -384, WALL_X0, 384, 768, 896),
-     ["Bu duvar aşılmaz. Levyeyi yarıktan öbür yana at, orta tıkla portal aç.",
-      "Sonra bu duvara at, orta tıkla ikinci portalı aç ve içine yürü."])
+     ["You cannot get past this wall. Throw the crowbar through the slit, middle click for a portal.",
+      "Then throw it at this wall, middle click for the second portal, and walk in."])
 hint("hint_s5", (WALL_X1, Y0, 6176, Y1, 768, 896),
-     ["Tebrikler, parkur bitti!",
-      "Turuncu levha seni başa götürür."])
+     ["Course complete!",
+      "The orange pad takes you back to the start."])
 
 # --- Light ------------------------------------------------------------------------------------
 point("light_environment", (0, 0, 1536), angles="0 35 0", pitch="-55",
